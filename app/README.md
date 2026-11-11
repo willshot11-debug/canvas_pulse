@@ -59,7 +59,31 @@ Two students never get the same report. The only thing ever shared across
 users (v2) is a cached summary of a course file, keyed by (course_id, file
 version) — and the report assembled around it is still per-user.
 
-## The agent: curated by the critic's rules
+## The app on your phone (PWA)
+
+No App Store needed: Canvas Pulse is installable as a web app.
+`static/manifest.webmanifest` + `static/sw.js` make it a PWA — "Add
+to Home Screen" gives an icon, fullscreen standalone mode, and the
+morning push notification (the worker displays what arrives; push
+subscription + server-side sending is the follow-up). The service
+worker caches `/demo` and `/static/*` and is network-first for `/`,
+`/briefing`, and `/ask` — `/` must always ask the server first,
+because it redirects signed-in users to `/briefing` and the worker
+can't see the session cookie. Icons are Pillow-generated PNGs
+(`static/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`).
+
+## Paid tier — shipped dormant
+
+Free tells you what's due; paid teaches you what's in the slides.
+The gate lives in `features.py` (global `PREMIUM_ENABLED` kill switch
++ per-user `plan`), the paid code in `premium.py`, the plan column on
+`users` (`db.set_plan` flips it — the Stripe webhook's job at launch).
+`engine.build_morning_report` takes a `plan` argument as the hook
+where full slide ingestion plugs in at Gate 2. Until then, free users
+see a locked preview card on their briefing and `/upgrade` collects
+waitlist emails (`db.waitlist`) — demand is measured before billing
+is built. `premium.py`'s pipeline functions refuse to run while the
+tier is off.
 
 `agent-rules.md` is the agent's constitution (from the Nov 11 critique).
 `curate.py` and `ask.py` load it and obey it:

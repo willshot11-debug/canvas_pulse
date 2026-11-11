@@ -16,6 +16,7 @@ Routes:
   POST /run-daily         cron builds + stores every user's briefing
                           (AI curation runs inside the build)
   POST /users/{id}/revoke delete the stored token (user re-enters to resume)
+  GET  /static/*          PWA files (manifest, icons, service worker)
 
 Run locally:
   .venv/bin/uvicorn main:app --reload --port 8000
@@ -34,7 +35,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -46,11 +48,71 @@ import auth
 import ask
 import curate
 import sessions
+import features
+import premium
 from briefing import DEMO_ITEMS, DEMO_NOW  # noqa: E402 — demo data only
 
 app = FastAPI(title="Canvas Pulse")
 FERNET = crypto.get_fernet()
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@app.get("/static/sw.js")
+def service_worker():
+    """Serve the service worker with the header that lets a worker at
+    /static/sw.js control scope '/' — without it, the worker could only
+    control /static/* and could never cache '/' or '/briefing'. Defined
+    before the /static mount below so it takes precedence for this path.
+    """
+    return FileResponse(
+        STATIC_DIR / "sw.js",
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+    )
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# PWA tags + install handling, included on EVERY page via page() and
+# SIGNUP_HTML. Plain string (not an f-string) because the JS braces
+# would need doubling. The script is fully guarded: if service workers
+# or the install prompt are unavailable, the page just works without them.
+PWA_HEAD = """
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#111111">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Canvas Pulse">
+<script>
+(function(){
+  try {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/static/sw.js', {scope: '/'}).catch(function(){});
+    }
+    var installBtn = document.getElementById('install-btn');
+    var iosHint = document.getElementById('ios-hint');
+    var deferred = null;
+    window.addEventListener('beforeinstallprompt', function(e){
+      e.preventDefault();
+      deferred = e;
+      if (installBtn) installBtn.hidden = false;
+    });
+    if (installBtn) installBtn.addEventListener('click', function(){
+      if (!deferred) return;
+      deferred.prompt();
+      if (deferred.userChoice) {
+        deferred.userChoice.then(function(){ deferred = null; installBtn.hidden = true; }).catch(function(){});
+      }
+    });
+    var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    if (isIOS && !isStandalone && iosHint) iosHint.hidden = false;
+  } catch (e) {}
+})();
+</script>
+"""
 
 # Demo look-ahead for the sample report: your real Thu Nov 12 classes
 # (Wed Nov 11 is Veterans Day — campus closed, so TODAY is empty on purpose)
@@ -88,24 +150,35 @@ border-radius:8px;cursor:pointer} pre{background:#f4f4f4;padding:16px;
 border-radius:8px;white-space:pre-wrap;font-size:15px}
 .note{color:#555;font-size:14px} .flag{color:#8a5a00}
 a{color:#111}
+[hidden]{display:none!important}
+button.big{display:block;width:100%;padding:16px;font-size:18px}
+#install-btn{display:block;width:100%;padding:14px;font-size:16px;
+background:#fff;color:#111;border:1px solid #111;margin-top:12px}
+details{margin-top:28px;border-top:1px solid #ddd;padding-top:16px}
+summary{cursor:pointer;color:#555;font-size:14px}
 """
 
 SIGNUP_HTML = f"""<!doctype html><html><head><meta name="viewport"
 content="width=device-width,initial-scale=1"><title>Canvas Pulse</title>
-<style>{PAGE_CSS}</style></head><body>
+{PWA_HEAD}<style>{PAGE_CSS}</style></head><body>
 <h1>Canvas Pulse</h1>
 <p><b>Your Canvas, translated for you.</b> One morning report built from
 <em>your</em> courses, <em>your</em> deadlines, <em>your</em> #1 task —
 plus study guides from your slides and a look at the week ahead.</p>
-<p><a href="/login"><button>Sign in with {auth.SCHOOL_NAME} Microsoft</button></a></p>
-<p class="note">Easiest way in: you're sent to your school's Microsoft
-sign-in — the same one you use for Canvas — then straight back here,
-signed in for 30 days. No token to copy. (Needs SDSU to have issued
-the app a developer key; if it's not set up yet, use the token option
-below.)</p>
-<p><a href="/demo">See a sample morning report first →</a></p>
-<hr>
-<h2>Or paste a Canvas token (beta)</h2>
+<p><a href="/login"><button class="big">Sign in with {auth.SCHOOL_NAME} Microsoft</button></a></p>
+<button id="install-btn" hidden>Add to Home Screen</button>
+<p id="ios-hint" class="note" hidden>On iPhone: tap Share, then Add to Home Screen.</p>
+<p class="note">You're sent to your school's Microsoft sign-in — the same
+one you use for Canvas — then straight back here, signed in for 30 days.
+No token to copy.</p>
+<p><a href="/demo">See a sample morning report →</a></p>
+<p class="note">We never see your password. Your Canvas access is encrypted
+and you can revoke it anytime.</p>
+<p class="note">Made by an SDSU student, for SDSU students.</p>
+<p class="note">Free this semester (beta). Then $15/semester. Bring 5
+classmates and your next semester is free.</p>
+<details>
+<summary>Having trouble signing in? Use a Canvas token instead</summary>
 <form method="post" action="/signup">
 <label>School email</label>
 <input name="email" type="email" required placeholder="you@sdsu.edu">
@@ -125,15 +198,14 @@ it anytime.</p>
 </select>
 <button type="submit">Start my briefing</button>
 </form>
-<p class="note">Free this semester (beta). Then $15/semester. Bring 5
-classmates and your next semester is free.</p>
+</details>
 </body></html>"""
 
 
 def page(title, body):
     return (f"<!doctype html><html><head><meta name='viewport' "
             f"content='width=device-width,initial-scale=1'><title>{title}"
-            f"</title><style>{PAGE_CSS}</style></head><body>{body}</body></html>")
+            f"</title>{PWA_HEAD}<style>{PAGE_CSS}</style></head><body>{body}</body></html>")
 
 
 @app.get("/")
@@ -335,6 +407,8 @@ def briefing(request: Request):
     if curated:
         body += ("<h2>Your plan, in plain words</h2>"
                  f"<pre>{html_lib.escape(curated)}</pre>")
+    if not features.has_feature(user, "slide_ai"):
+        body += premium.locked_card_html()
     body += (f"<pre>{html_lib.escape(text)}</pre>"
              "<p class='note'>Built fresh from your Canvas + your syllabus. "
              "Dates marked 'from your syllabus' still need a confirm — the app "
@@ -398,7 +472,8 @@ def _build_and_store(user_id, user, today):
         result = _with_fresh_token(
             user_id, user,
             lambda token: engine.build_morning_report(
-                token, window_days=user["window_days"]))
+                token, window_days=user["window_days"],
+                plan=features.plan_of(user)))
     except requests.HTTPError:
         return None
     db.save_briefing(user_id, today, result["text"], result["items"])
@@ -427,6 +502,54 @@ def logout(request: Request):
     resp = RedirectResponse("/", status_code=303)
     sessions.clear_session_cookie(resp)
     return resp
+
+
+@app.get("/upgrade", response_class=HTMLResponse)
+def upgrade_page(request: Request):
+    """Paid tier: what it is, what it costs, and the waitlist.
+
+    The tier is off until Gate 2, so this page only collects demand
+    today — no billing, no charges, no promises about exam content.
+    """
+    user_id = sessions.get_user_id(request)
+    email = ""
+    if user_id:
+        user = db.get_user(user_id)
+        if user:
+            email = user["email"]
+            if features.is_paid(user):
+                return page("Canvas Pulse — paid",
+                    "<h1>You're on the paid tier</h1>"
+                    "<p>Full slide AI is on for your account.</p>"
+                    "<p><a href='/briefing'>← Back to your morning report</a></p>")
+    items = "".join(
+        f"<li><b>{f['title']}</b> — {f['blurb']}</li>"
+        for f in premium.FEATURES.values())
+    body = (f"<h1>Canvas Pulse — paid tier</h1>"
+            "<p>Free tells you what's due. Paid teaches you what's in "
+            "the slides.</p>"
+            f"<ul>{items}</ul>"
+            f"<p><b>{features.PRICE}</b> when it launches — free while "
+            "the beta grows.</p>"
+            "<form method='post' action='/upgrade'>"
+            "<label>School email</label>"
+            f"<input name='email' type='email' required value='"
+            f"{html_lib.escape(email)}' placeholder='you@sdsu.edu'>"
+            "<button type='submit'>Join the waitlist</button></form>"
+            "<p class='note'>No charge today. We'll email you when the "
+            "paid tier opens.</p>"
+            "<p><a href='/briefing'>← Back to your morning report</a></p>")
+    return page("Canvas Pulse — go deeper", body)
+
+
+@app.post("/upgrade", response_class=HTMLResponse)
+def upgrade_join(email: str = Form(...)):
+    db.add_waitlist(email.strip().lower())
+    return page("Canvas Pulse — you're on the list",
+        "<h1>You're on the waitlist</h1>"
+        "<p>We'll email you when the paid tier opens. Nothing to pay "
+        "until then.</p>"
+        "<p><a href='/briefing'>← Back to your morning report</a></p>")
 
 
 @app.get("/ask", response_class=HTMLResponse)

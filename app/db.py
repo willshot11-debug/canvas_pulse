@@ -69,11 +69,19 @@ CREATE TABLE IF NOT EXISTS curated (
   created_at TEXT NOT NULL,
   UNIQUE(user_id, run_date)
 );
+CREATE TABLE IF NOT EXISTS waitlist (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  source TEXT NOT NULL DEFAULT 'upgrade-page',
+  created_at TEXT NOT NULL
+);
 """
 
 _MIGRATIONS = [
     "ALTER TABLE users ADD COLUMN refresh_token_enc BLOB",
     "ALTER TABLE users ADD COLUMN token_expires_at TEXT",
+    "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'",
+    "ALTER TABLE users ADD COLUMN plan_started_at TEXT",
 ]
 
 
@@ -125,6 +133,37 @@ def update_tokens(user_id, token_enc, refresh_token_enc=None,
         (token_enc, refresh_token_enc, token_expires_at, user_id))
     conn.commit()
     conn.close()
+
+
+def set_plan(user_id, plan):
+    """Flip a user's plan ('free' / 'paid'). Called by the billing
+    webhook at launch; until then, only by an admin for beta testers."""
+    conn = connect()
+    conn.execute(
+        "UPDATE users SET plan=?, plan_started_at=? WHERE id=?",
+        (plan, datetime.now(LOCAL_TZ).isoformat(), user_id))
+    conn.commit()
+    conn.close()
+
+
+def add_waitlist(email, source="upgrade-page"):
+    """Join the paid-tier waitlist. INSERT OR IGNORE: one row per
+    email, no error on a repeat join."""
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    conn.execute(
+        "INSERT OR IGNORE INTO waitlist (email, source, created_at)"
+        " VALUES (?, ?, ?)",
+        (email.strip().lower(), source, now))
+    conn.commit()
+    conn.close()
+
+
+def count_waitlist():
+    conn = connect()
+    row = conn.execute("SELECT COUNT(*) AS n FROM waitlist").fetchone()
+    conn.close()
+    return row["n"]
 
 
 def get_user(user_id):

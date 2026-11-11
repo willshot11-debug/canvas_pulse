@@ -496,9 +496,15 @@ def plan_day(items, now):
     return {"today": today, "order": order[:3], "crunch": crunch}
 
 
-def build_morning_report(token, window_days=DEFAULT_WINDOW_DAYS, now=None):
+def build_morning_report(token, window_days=DEFAULT_WINDOW_DAYS, now=None,
+                         plan="free"):
     """The full morning report: briefing + look-ahead schedule + day plan
     + study guides. One call per user per morning.
+
+    plan: 'free' (default) or 'paid'. Today the plan changes nothing —
+    the hook is here so the paid tier can plug full slide ingestion
+    (premium.py) into this pipeline at Gate 2 without restructuring
+    the free path.
     """
     session = make_session(token)
     now = now or datetime.now(LOCAL_TZ)
