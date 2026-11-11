@@ -85,6 +85,22 @@ waitlist emails (`db.waitlist`) — demand is measured before billing
 is built. `premium.py`'s pipeline functions refuse to run while the
 tier is off.
 
+## Security (see also SECURITY.md in the repo root)
+
+The valuable thing is the Canvas token, so the layers protect it:
+Fernet-encrypted at rest (`crypto.py`, key from `CANVAS_PULSE_KEY`
+env — never committed), sessions HttpOnly + SameSite=Lax, every
+data route session-gated, revoke is owner-only, POST /run-daily
+needs `CRON_SECRET` (`X-Cron-Secret` header; localhost-only when
+unset), per-IP rate limits on signup/login/ask/waitlist
+(`security.py`), Origin check on POSTs, and security headers on
+every response (CSP, X-Frame-Options DENY, nosniff, HSTS on HTTPS).
+`/privacy` is the plain-English version users see. Honest limit:
+Canvas tokens are all-or-nothing by design, so the mitigations are
+encryption + revocability, not scoping. Rotate `CANVAS_PULSE_KEY`
+if it ever leaks — old tokens become unreadable and users re-sign-in.
+Production must run HTTPS and set `SESSION_COOKIE_SECURE=1`.
+
 `agent-rules.md` is the agent's constitution (from the Nov 11 critique).
 `curate.py` and `ask.py` load it and obey it:
 

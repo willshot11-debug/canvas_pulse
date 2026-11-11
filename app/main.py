@@ -50,6 +50,7 @@ import curate
 import sessions
 import features
 import premium
+import security
 from briefing import DEMO_ITEMS, DEMO_NOW  # noqa: E402 — demo data only
 
 app = FastAPI(title="Canvas Pulse")
@@ -57,6 +58,19 @@ FERNET = crypto.get_fernet()
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
 STATIC_DIR = Path(__file__).parent / "static"
+app.add_middleware(security.SecurityHeadersMiddleware)
+
+# App icons generate on first run (static/icons.py) — the repo upload
+# path only accepts text, so PNGs can't be committed. A failed icon
+# never stops the app from starting.
+try:
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("cp_icons", STATIC_DIR / "icons.py")
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    _mod.ensure_icons(STATIC_DIR)
+except Exception as _exc:  # noqa: BLE001 — icons are cosmetic
+    print(f"canvas-pulse: icon setup skipped ({_exc})")
 
 
 @app.get("/static/sw.js")
@@ -173,7 +187,8 @@ one you use for Canvas — then straight back here, signed in for 30 days.
 No token to copy.</p>
 <p><a href="/demo">See a sample morning report →</a></p>
 <p class="note">We never see your password. Your Canvas access is encrypted
-and you can revoke it anytime.</p>
+and you can revoke it anytime. <a href="/privacy">How your
+information is protected →</a></p>
 <p class="note">Made by an SDSU student, for SDSU students.</p>
 <p class="note">Free this semester (beta). Then $15/semester. Bring 5
 classmates and your next semester is free.</p>
@@ -232,13 +247,76 @@ def demo():
     return page("Canvas Pulse — sample", body)
 
 
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy():
+    """Plain-English privacy promise. No legalese, no hidden tracking.
+
+    The point of this page is trust: a student hands over Canvas
+    access, so the app says exactly what it stores, what it never
+    stores, and how to take it all back.
+    """
+    body = (
+        "<h1>How your information is protected</h1>"
+        "<p>Canvas Pulse reads your Canvas so it can tell you what's "
+        "due and what to do first. Here's exactly what happens with "
+        "your information.</p>"
+        "<h2>What we store</h2>"
+        "<ul>"
+        "<li>Your school email and your briefing time.</li>"
+        "<li>Your Canvas access, <b>encrypted</b> — locked with a key "
+        "kept separate from the data, so even if someone got the "
+        "database file, they couldn't read your access.</li>"
+        "<li>Your morning reports, so you can re-open today's.</li>"
+        "</ul>"
+        "<h2>What we never store</h2>"
+        "<ul>"
+        "<li>Your Canvas or Microsoft password. You type it into "
+        "Microsoft's sign-in page, never into this app.</li>"
+        "<li>Your Canvas token in readable form. It is encrypted the "
+        "moment it arrives and is never shown, logged, or emailed.</li>"
+        "<li>Your questions. Ask-and-answer is not saved.</li>"
+        "<li>Your grades, name, or student ID are never sent to the AI "
+        "— only assignment titles, dates, points, and slide text.</li>"
+        "</ul>"
+        "<h2>What the AI sees</h2>"
+        "<p>Slide summaries go to Google's Gemini to be turned into "
+        "plain words. Google's free tier may use that text for "
+        "training. Your slides are course material, not personal data "
+        "— but if that ever bothers you, revoke access below and it's "
+        "over.</p>"
+        "<h2>Who can see your information</h2>"
+        "<p>Only you. Every report page checks your signed-in session "
+        "first. There is no shared feed, no admin view of your "
+        "deadlines, and the code itself lives in a private repository "
+        "only the founder can open.</p>"
+        "<h2>Take it all back, anytime</h2>"
+        "<p>One tap on your briefing page — <b>Revoke my Canvas "
+        "access</b> — deletes your token, ends all your sessions, and "
+        "removes your reports. Your Canvas account is untouched; "
+        "revoking here only cuts this app's access.</p>"
+        "<h2>How the app defends itself</h2>"
+        "<p>Sign-ins and AI questions are rate-limited, the daily "
+        "report job needs a secret key, cross-site form posts are "
+        "refused, and every page carries clickjacking and content-type "
+        "protections. No app is unbreakable — but the valuable thing, "
+        "your Canvas access, is encrypted, gated, and revocable, "
+        "which is what actually protects you if something goes "
+        "wrong.</p>"
+        "<p><a href='/'>← Back</a></p>")
+    return page("Canvas Pulse — your privacy", body)
+
+
 @app.get("/login")
-def login():
+def login(request: Request):
     """SSO sign-in: Canvas -> SDSU Microsoft login -> back here.
 
     If the SDSU developer key isn't configured yet, say so plainly and
     point at the token path instead of failing silently.
     """
+    if security.rate_limited(request, "login"):
+        return HTMLResponse(page("Slow down",
+            "<h1>Too many sign-ins from this connection</h1>"
+            "<p>Try again in a bit.</p>"), status_code=429)
     if not auth.get_oauth_config():
         return HTMLResponse(page(
             "Canvas Pulse — sign-in not ready yet",
@@ -337,6 +415,13 @@ def sso_finish_post(key: str = Form(...), email: str = Form(...),
             "<h1>That sign-in expired</h1><p>Please sign in again.</p>"
             "<p><a href='/login'>← Sign in with Canvas</a></p>"),
             status_code=400)
+    if not security.valid_email(email) or not security.valid_briefing_time(
+            briefing_time):
+        return HTMLResponse(
+            page("Canvas Pulse — check your details",
+                 "<h1>That email or briefing time doesn't look right</h1>"
+                 "<p><a href='/login'>← Sign in again</a></p>"),
+            status_code=400)
     user_id = db.create_or_update_user(
         email.strip().lower(),
         pending["access_enc"],
@@ -349,9 +434,26 @@ def sso_finish_post(key: str = Form(...), email: str = Form(...),
 
 
 @app.post("/signup")
-def signup(email: str = Form(...), token: str = Form(...),
+def signup(request: Request, email: str = Form(...), token: str = Form(...),
            briefing_time: str = Form("08:30")):
+    if security.rate_limited(request, "signup"):
+        return HTMLResponse(page("Slow down",
+            "<h1>Too many signups from this connection</h1>"
+            "<p>Try again in a bit.</p>"), status_code=429)
     email = email.strip().lower()
+    if not security.valid_email(email):
+        return HTMLResponse(
+            page("Canvas Pulse — check your email",
+                 "<h1>That email doesn't look right</h1>"
+                 "<p>Use your school email, like you@sdsu.edu.</p>"
+                 "<p><a href='/'>← Back</a></p>"),
+            status_code=400)
+    if not security.valid_briefing_time(briefing_time):
+        return HTMLResponse(
+            page("Canvas Pulse — check your briefing time",
+                 "<h1>That briefing time isn't one of the options</h1>"
+                 "<p><a href='/'>← Back</a></p>"),
+            status_code=400)
     session = engine.make_session(token.strip())
     ok, who = engine.verify_token(session)
     if not ok:
@@ -419,7 +521,8 @@ def briefing(request: Request):
              "<button type='submit'>Log out</button></form> "
              "<form method='post' action='/users/"
              f"{user_id}/revoke' style='display:inline;margin-left:8px'>"
-             "<button type='submit'>Revoke my Canvas access</button></form>")
+             "<button type='submit'>Revoke my Canvas access</button></form>"
+             " <a href='/privacy'>How your information is protected</a>")
     return page("Canvas Pulse — your morning report", body)
 
 
@@ -489,6 +592,13 @@ def _build_and_store(user_id, user, today):
 
 @app.post("/users/{user_id}/revoke")
 def revoke(user_id: int, request: Request):
+    # Only the signed-in owner may revoke their own access — before
+    # this check, anyone could revoke anyone's token by guessing an ID.
+    if sessions.get_user_id(request) != user_id:
+        return HTMLResponse(page("Not allowed",
+            "<h1>That's not your account</h1>"
+            "<p>Sign in as that account to revoke its access.</p>"),
+            status_code=403)
     sessions.destroy_user_sessions(user_id)
     db.delete_user_token(user_id)
     resp = RedirectResponse("/", status_code=303)
@@ -543,8 +653,20 @@ def upgrade_page(request: Request):
 
 
 @app.post("/upgrade", response_class=HTMLResponse)
-def upgrade_join(email: str = Form(...)):
-    db.add_waitlist(email.strip().lower())
+def upgrade_join(request: Request, email: str = Form(...)):
+    if security.rate_limited(request, "upgrade"):
+        return HTMLResponse(page("Slow down",
+            "<h1>Too many joins from this connection</h1>"
+            "<p>Try again in a bit.</p>"), status_code=429)
+    email = email.strip().lower()
+    if not security.valid_email(email):
+        return HTMLResponse(
+            page("Canvas Pulse — check your email",
+                 "<h1>That email doesn't look right</h1>"
+                 "<p>Use your school email, like you@sdsu.edu.</p>"
+                 "<p><a href='/upgrade'>← Back</a></p>"),
+            status_code=400)
+    db.add_waitlist(email)
     return page("Canvas Pulse — you're on the list",
         "<h1>You're on the waitlist</h1>"
         "<p>We'll email you when the paid tier opens. Nothing to pay "
@@ -573,6 +695,11 @@ def ask_page(request: Request):
 
 @app.post("/ask", response_class=HTMLResponse)
 def ask_post(request: Request, question: str = Form(...)):
+    if security.rate_limited(request, "ask"):
+        return HTMLResponse(page("Slow down",
+            "<h1>Too many questions from this connection</h1>"
+            "<p>Try again in a bit — each AI answer costs real money.</p>"),
+            status_code=429)
     user_id = sessions.get_user_id(request)
     if user_id:
         user = db.get_user(user_id)
@@ -612,10 +739,12 @@ def ask_post(request: Request, question: str = Form(...)):
 def run_daily(request: Request):
     """Cron entry point: build + store today's briefing for every user.
 
-    Guard with a shared secret in production (e.g. header
-    X-Cron-Secret: $CRON_SECRET). For the beta scaffold it runs open on
-    localhost; set the secret before deploying.
+    Guarded by CRON_SECRET (header X-Cron-Secret). Without a secret
+    set (local dev only), localhost calls are allowed and anything
+    else is refused. Set the secret before deploying.
     """
+    if not security.cron_authorized(request):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
     today = datetime.now(LOCAL_TZ).date().isoformat()
     results = []
     for user in db.list_users():
