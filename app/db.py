@@ -1,0 +1,187 @@
+"""SQLite storage for Canvas Pulse.
+
+Tables:
+  users(id, email UNIQUE, token_enc BLOB, briefing_time TEXT, window_days INT,
+        created_at TEXT)
+  briefings(id, user_id, run_date TEXT, text TEXT, items_json TEXT, created_at TEXT)
+
+One row per user; one briefing row per user per day. No Canvas data is
+stored except the day's briefing output — the token is the only credential,
+and it lives encrypted (see crypto.py).
+"""
+import json
+import sqlite3
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+DB_PATH = Path(__file__).with_name("canvas_pulse.db")
+LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT UNIQUE NOT NULL,
+  token_enc BLOB NOT NULL,
+  briefing_time TEXT NOT NULL DEFAULT '08:30',
+  window_days INTEGER NOT NULL DEFAULT 10,
+  created_at TEXT NOT NULL,
+  refresh_token_enc BLOB,
+  token_expires_at TEXT
+);
+CREATE TABLE IF NOT EXISTS briefings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  run_date TEXT NOT NULL,
+  text TEXT NOT NULL,
+  items_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_briefings_user_date
+  ON briefings(user_id, run_date);
+CREATE TABLE IF NOT EXISTS summaries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id TEXT NOT NULL,
+  file_id TEXT NOT NULL,
+  file_updated_at TEXT,
+  summary TEXT NOT NULL,
+  model TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(course_id, file_id, file_updated_at)
+);
+CREATE INDEX IF NOT EXISTS idx_summaries_lookup
+  ON summaries(course_id, file_id, file_updated_at);
+"""
+
+_MIGRATIONS = [
+    "ALTER TABLE users ADD COLUMN refresh_token_enc BLOB",
+    "ALTER TABLE users ADD COLUMN token_expires_at TEXT",
+]
+
+
+def connect():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    conn.executescript(SCHEMA)
+    for stmt in _MIGRATIONS:  # no-op once the columns exist
+        try:
+            conn.execute(stmt)
+        except sqlite3.OperationalError:
+            pass
+    conn.commit()
+    return conn
+
+
+def create_or_update_user(email, token_enc, briefing_time="08:30",
+                          window_days=10, refresh_token_enc=None,
+                          token_expires_at=None):
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    cur = conn.execute(
+        "INSERT INTO users (email, token_enc, briefing_time, window_days,"
+        " created_at, refresh_token_enc, token_expires_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(email) DO UPDATE SET token_enc=excluded.token_enc,"
+        " briefing_time=excluded.briefing_time,"
+        " window_days=excluded.window_days,"
+        " refresh_token_enc=excluded.refresh_token_enc,"
+        " token_expires_at=excluded.token_expires_at",
+        (email, token_enc, briefing_time, window_days, now,
+         refresh_token_enc, token_expires_at),
+    )
+    conn.commit()
+    user_id = cur.lastrowid
+    if not user_id:  # update path: look it up
+        user_id = conn.execute(
+            "SELECT id FROM users WHERE email=?", (email,)).fetchone()["id"]
+    conn.close()
+    return user_id
+
+
+def update_tokens(user_id, token_enc, refresh_token_enc=None,
+                  token_expires_at=None):
+    conn = connect()
+    conn.execute(
+        "UPDATE users SET token_enc=?, refresh_token_enc=?,"
+        " token_expires_at=? WHERE id=?",
+        (token_enc, refresh_token_enc, token_expires_at, user_id))
+    conn.commit()
+    conn.close()
+
+
+def get_user(user_id):
+    conn = connect()
+    row = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def list_users():
+    conn = connect()
+    rows = conn.execute("SELECT * FROM users ORDER BY id").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def delete_user_token(user_id):
+    """Revoke: deletes the stored token (user must re-enter to resume)."""
+    conn = connect()
+    conn.execute("DELETE FROM users WHERE id=?", (user_id,))
+    conn.execute("DELETE FROM briefings WHERE user_id=?", (user_id,))
+    conn.commit()
+    conn.close()
+
+
+def save_briefing(user_id, run_date, text, items):
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    conn.execute(
+        "INSERT INTO briefings (user_id, run_date, text, items_json, created_at)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (user_id, run_date, text, json.dumps(items), now),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_briefing(user_id, run_date):
+    conn = connect()
+    row = conn.execute(
+        "SELECT * FROM briefings WHERE user_id=? AND run_date=?",
+        (user_id, run_date)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def get_summary(course_id, file_id, file_updated_at):
+    """Cached summary for one file version, or None. The cache key
+    includes the file's updated_at so a re-uploaded deck re-summarizes."""
+    conn = connect()
+    row = conn.execute(
+        "SELECT summary FROM summaries WHERE course_id=? AND file_id=?"
+        " AND file_updated_at IS ?",
+        (str(course_id), str(file_id), file_updated_at)).fetchone()
+    conn.close()
+    return row["summary"] if row else None
+
+
+def save_summary(course_id, file_id, file_updated_at, summary, model):
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    conn.execute(
+        "INSERT OR REPLACE INTO summaries (course_id, file_id,"
+        " file_updated_at, summary, model, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (str(course_id), str(file_id), file_updated_at, summary, model, now))
+    conn.commit()
+    conn.close()
+
+
+def count_summaries_today():
+    conn = connect()
+    today = datetime.now(LOCAL_TZ).date().isoformat()
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM summaries WHERE substr(created_at, 1, 10)=?",
+        (today,)).fetchone()
+    conn.close()
+    return row["n"]
