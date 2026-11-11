@@ -68,14 +68,22 @@ def daily_cap():
 
 
 def _call_gemini(api_key, text):
-    """One REST call. Returns summary text or None on any failure."""
+    """One REST call with the slide-summary prompt. Returns text or None."""
+    return gemini_generate(
+        api_key, SUMMARY_PROMPT.format(text=text[:MAX_TEXT_CHARS]))
+
+
+def gemini_generate(api_key, prompt, timeout=60):
+    """Generic one-shot Gemini call. Returns the response text, or None
+    on any failure (bad key, 429, timeout, empty reply). Never raises,
+    never logs the prompt — callers must not put tokens, names, emails,
+    or IDs in the prompt (see agent-rules.md rule 6)."""
     try:
         resp = requests.post(
             API_URL,
             params={"key": api_key},
-            json={"contents": [{"parts": [{"text": SUMMARY_PROMPT.format(
-                text=text[:MAX_TEXT_CHARS])}]}]},
-            timeout=60,
+            json={"contents": [{"parts": [{"text": prompt}]}]},
+            timeout=timeout,
         )
         if resp.status_code != 200:
             return None

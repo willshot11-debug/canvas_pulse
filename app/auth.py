@@ -32,7 +32,12 @@ from urllib.parse import urlencode
 
 import requests
 
-CANVAS_BASE = "https://sdsu.instructure.com"
+CANVAS_BASE = os.environ.get("CANVAS_HOST",
+                             "https://sdsu.instructure.com").rstrip("/")
+# The school this deployment serves. The Microsoft redirect goes through
+# the school's Canvas, so the sign-in page can name it: students sign
+# in with their school Microsoft account, exactly like Canvas itself.
+SCHOOL_NAME = os.environ.get("SCHOOL_NAME", "San Diego State University")
 AUTH_URL = f"{CANVAS_BASE}/login/oauth2/auth"
 TOKEN_URL = f"{CANVAS_BASE}/login/oauth2/token"
 

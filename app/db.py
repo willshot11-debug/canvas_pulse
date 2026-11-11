@@ -51,6 +51,24 @@ CREATE TABLE IF NOT EXISTS summaries (
 );
 CREATE INDEX IF NOT EXISTS idx_summaries_lookup
   ON summaries(course_id, file_id, file_updated_at);
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_hash ON sessions(token_hash);
+CREATE TABLE IF NOT EXISTS curated (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  run_date TEXT NOT NULL,
+  text TEXT NOT NULL,
+  model TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id, run_date)
+);
 """
 
 _MIGRATIONS = [
@@ -124,10 +142,14 @@ def list_users():
 
 
 def delete_user_token(user_id):
-    """Revoke: deletes the stored token (user must re-enter to resume)."""
+    """Revoke: deletes the stored token (user must re-enter to resume),
+    plus their sessions and saved reports — a revoked user is logged
+    out everywhere."""
     conn = connect()
     conn.execute("DELETE FROM users WHERE id=?", (user_id,))
     conn.execute("DELETE FROM briefings WHERE user_id=?", (user_id,))
+    conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    conn.execute("DELETE FROM curated WHERE user_id=?", (user_id,))
     conn.commit()
     conn.close()
 
@@ -185,3 +207,70 @@ def count_summaries_today():
         (today,)).fetchone()
     conn.close()
     return row["n"]
+
+
+# --- sessions (persistent login) ---------------------------------------
+
+def create_session(user_id, token_hash, expires_at):
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    conn.execute(
+        "INSERT INTO sessions (user_id, token_hash, created_at,"
+        " last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+        (user_id, token_hash, now, now, expires_at))
+    conn.commit()
+    conn.close()
+
+
+def get_session(token_hash):
+    conn = connect()
+    row = conn.execute(
+        "SELECT * FROM sessions WHERE token_hash=?",
+        (token_hash,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def touch_session(token_hash):
+    conn = connect()
+    conn.execute(
+        "UPDATE sessions SET last_seen_at=? WHERE token_hash=?",
+        (datetime.now(LOCAL_TZ).isoformat(), token_hash))
+    conn.commit()
+    conn.close()
+
+
+def delete_session(token_hash):
+    conn = connect()
+    conn.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
+    conn.commit()
+    conn.close()
+
+
+def delete_user_sessions(user_id):
+    conn = connect()
+    conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    conn.commit()
+    conn.close()
+
+
+# --- curated morning plans (one per user per day) ----------------------
+
+def save_curated(user_id, run_date, text, model):
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    conn.execute(
+        "INSERT OR REPLACE INTO curated (user_id, run_date, text, model,"
+        " created_at) VALUES (?, ?, ?, ?, ?)",
+        (user_id, run_date, text, model, now))
+    conn.commit()
+    conn.close()
+
+
+def get_curated(user_id, run_date):
+    conn = connect()
+    row = conn.execute(
+        "SELECT text FROM curated WHERE user_id=? AND run_date=?",
+        (user_id, run_date)).fetchone()
+    conn.close()
+    return row["text"] if row else None

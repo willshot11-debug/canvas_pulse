@@ -3,12 +3,26 @@
 A synced, separate application that does what the assistant does by hand
 each morning — for every user, automatically.
 
-## Sign-in: the easy way (SSO via Microsoft)
+## Sign-in: saved like a normal app
 
-Students tap **"Sign in with Canvas"** and get redirected to Canvas, which
-sends them to SDSU's Microsoft Online sign-in — the same login + Duo they
-already use for Canvas. No token to copy, nothing to paste. The app gets an
-OAuth access token (+ refresh token) and uses it for the same API calls.
+Students sign in once and stay signed in for 30 days — no re-login
+every morning. Sign-in sets a signed, HttpOnly cookie (`cp_session`);
+the server keeps the session row in SQLite (token hash only). `/`
+sends a signed-in student straight to their briefing; `/logout`
+deletes the session; revoking Canvas access logs them out everywhere.
+
+## Sign-in: the easy way (SSO via Microsoft, by school)
+
+Students tap **"Sign in with [School] Microsoft"** and get redirected to
+Canvas, which sends them to the school's Microsoft Online sign-in — the
+same login + Duo they already use for Canvas. No token to copy, nothing
+to paste. The app gets an OAuth access token (+ refresh token) and uses
+it for the same API calls.
+
+The school is configurable: `CANVAS_HOST` (default
+`https://sdsu.instructure.com`) and `SCHOOL_NAME` (default "San Diego
+State University"). One deployment serves one school; a second school is
+a second deployment with different env vars.
 
 **The one admin dependency:** this needs SDSU to issue Canvas Pulse a Canvas
 Developer Key (client_id, client_secret, registered redirect URI). Developer
@@ -45,6 +59,37 @@ Two students never get the same report. The only thing ever shared across
 users (v2) is a cached summary of a course file, keyed by (course_id, file
 version) — and the report assembled around it is still per-user.
 
+## The agent: curated by the critic's rules
+
+`agent-rules.md` is the agent's constitution (from the Nov 11 critique).
+`curate.py` and `ask.py` load it and obey it:
+
+- **Facts only from Canvas/syllabus — never invented.** Syllabus dates
+  stay labeled "from your syllabus — confirm". Exam sitting times are
+  stated exactly as Canvas shows them, never guessed.
+- **No exam predictions, no "what matters for the exam".** Work is
+  ranked by due date and points only, and the plan says that's the basis.
+- **No graded work.** Planning questions only; a problem-set/quiz/exam
+  question is declined with a pointer to the relevant slide summary.
+- **One student, one dataset.** No names, emails, grades, or IDs ever go
+  to the AI provider — only assignment titles, dates, points, slide text.
+
+The split: the **rules engine is the curation** (it picks #1, the order,
+the crunch warnings from verified facts). **Gemini only writes the words**
+around those facts — the "Your plan, in plain words" section on the
+briefing page, one call per user per day, cached in `db.curated`. No key
+or a failed call → the rule-based plan stands; the report never breaks.
+
+## Ask about your week (`/ask`)
+
+A per-user Q&A on their own Canvas data. Date/list questions ("what's
+due tomorrow", "when is X due", "what should I do first") are answered
+by deterministic rule lookups — a date answer never depends on a model's
+mood. Open planning questions go to Gemini with the same verified facts
+and the same rules; no key → a true next-10-days list instead. Signed
+out, `/ask` answers from the sample Fall 2026 data so visitors can try
+it before signing in.
+
 ## What's in this folder
 
 - `engine.py` — the per-user pipeline: Canvas API pull, calendar events,
@@ -62,11 +107,21 @@ version) — and the report assembled around it is still per-user.
   points. Free-tier data may be used by Google for training — say so on
   the privacy page.
 - `auth.py` — Canvas OAuth2 (SSO): authorization URL, code exchange,
-  refresh. Needs the SDSU developer key (see above).
+  refresh. Needs the SDSU developer key (see above). School is
+  configurable via `CANVAS_HOST` / `SCHOOL_NAME`.
+- `sessions.py` — persistent login: signed HttpOnly cookie + server-side
+  session rows (30 days). Signing key derived from the Fernet vault key.
+- `agent-rules.md` — the agent constitution (critic's rules, Nov 11).
+- `curate.py` — Gemini writes the morning plan in plain words around
+  the engine's verified facts. One call per user per day, cached.
+- `ask.py` — Q&A on the student's own Canvas data: rule lookups first,
+  Gemini for open planning questions, true-list fallback.
 - `main.py` — FastAPI app: signup (SSO + token), `/login`,
-  `/oauth/callback`, morning-report page, daily runner, token revoke.
+  `/oauth/callback`, morning-report page, `/ask`, daily runner,
+  logout, token revoke.
 - `crypto.py` — Fernet token vault (encrypted at rest, never logged).
-- `db.py` — SQLite: users (+ OAuth refresh tokens) + daily briefings.
+- `db.py` — SQLite: users (+ OAuth refresh tokens) + daily briefings
+  + sessions + curated plans + cached summaries.
 - `requirements.txt`, `.venv/` — the app's virtualenv (already installed).
 
 ## Run it locally
@@ -77,9 +132,12 @@ cd ~/workspace/founder/canvas-pulse/app
 # open http://127.0.0.1:8000
 ```
 
-- `/` — signup: "Sign in with Canvas" (SSO) or paste a token (beta)
+- `/` — signup: "Sign in with [School] Microsoft" (SSO) or paste a token
+  (beta); signed-in users go straight to their briefing
 - `/demo` — a sample morning report, no token needed
-- `/briefing/{id}` — your morning report for today
+- `/briefing` — your morning report for today (signed-in only)
+- `/ask` — ask about your week, from your own Canvas data (sample data
+  when signed out)
 - `POST /run-daily` — builds + stores every user's report (cron hits this)
 
 Verified Nov 11: signup page 200, demo renders all five sections (Today,

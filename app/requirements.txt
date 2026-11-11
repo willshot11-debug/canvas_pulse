@@ -2,6 +2,7 @@ fastapi==0.162.4
 uvicorn==0.34.0
 python-multipart==0.0.20
 cryptography==44.0.0
+itsdangerous==2.2.0
 requests==2.32.3
 pypdf==7.0.1
 python-pptx==1.0.2
