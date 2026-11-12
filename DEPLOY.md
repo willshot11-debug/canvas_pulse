@@ -3,6 +3,36 @@
 > **Going with Oracle Cloud free tier instead?** See
 > **`ORACLE_DEPLOY.md`** — $0 forever, one setup script, same app.
 > This page is the Railway path.
+>
+> **Want $0 with no card at all?** See **"Render free ($0, no
+> card)"** below — `render.yaml` is already in the repo.
+
+## Render free ($0, no card)
+
+The path when you won't put a card anywhere — not even for
+verification. Render's free tier needs no credit card to sign up.
+
+1. Go to **render.com**, sign up with your email (no card asked).
+2. **New → Web Service → Build and deploy from a Git repository**
+   → pick `willshot11-debug/canvas_pulse`. Render finds
+   `render.yaml` and fills in the build/start commands.
+3. Set the three secrets in the dashboard (Environment → Add):
+   `CANVAS_PULSE_KEY` and `CRON_SECRET` (generate with the two
+   Python commands in `render.yaml`), plus `GEMINI_API_KEY`
+   (optional, free key from aistudio.google.com).
+4. **Deploy.** You get a `canvas-pulse.onrender.com` link.
+
+Two honest catches: the service **sleeps after 15 minutes with no
+traffic and takes about a minute to wake**, so the first person
+each morning waits — and free services have **no persistent disk**,
+so the accounts database is wiped whenever Render restarts the
+service and everyone signs in again. For a 5-classmate beta that's
+livable; the app rebuilds each briefing from Canvas anyway, so
+nothing but the sign-in is lost. If that gets annoying, the fix is
+a host with a disk — Oracle (needs a card) or Railway Hobby
+($5/mo). The daily pre-build still works via cron-job.org (free)
+POSTing to `/run-daily` with the `X-Cron-Secret` header, same as
+in the Railway guide.
 
 SDSU doesn't host student apps, so the website runs on Railway's
 free tier, deployed straight from this GitHub repo. Your student

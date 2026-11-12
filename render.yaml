@@ -1,0 +1,42 @@
+# Canvas Pulse on Render — free tier, no credit card.
+#
+# How to use: Render dashboard → New → Web Service → Build and deploy
+# from a Git repository → pick willshot11-debug/canvas_pulse → Render
+# finds this file (render.yaml) and fills in everything below.
+# Secrets marked sync: false MUST be set in the dashboard (they are
+# never committed): generate CANVAS_PULSE_KEY + CRON_SECRET with:
+#   python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+#   python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+#
+# FREE-TIER CATCHES (honest version, see DEPLOY.md):
+#   1. The service sleeps after 15 minutes with no traffic and takes
+#      about a minute to wake — the first person each morning waits.
+#   2. Free services have NO persistent disk: the SQLite database
+#      (accounts, tokens, briefings) is wiped when Render restarts
+#      the service, so users have to sign in again. Fine for a beta
+#      with a few classmates; the fix later is a host with a disk
+#      (Oracle needs a card; Railway Hobby is $5/mo).
+services:
+  - type: web
+    name: canvas-pulse
+    env: python
+    rootDir: app
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: CANVAS_HOST
+        value: https://sdsu.instructure.com
+      - key: SCHOOL_NAME
+        value: San Diego State University
+      - key: SESSION_COOKIE_SECURE
+        value: "1"
+      - key: CANVAS_PULSE_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
