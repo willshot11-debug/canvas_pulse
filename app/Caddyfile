@@ -1,0 +1,19 @@
+# Caddyfile for Canvas Pulse on Oracle Cloud.
+#
+# Replace YOUR_DOMAIN below with your real domain (e.g. canvaspulse.me
+# from the Student Pack, or a free DuckDNS subdomain like
+# canvaspulse.duckdns.org — see ORACLE_DEPLOY.md). Caddy gets the
+# HTTPS certificate automatically and renews it.
+#
+# The app itself only listens on 127.0.0.1:8000 — nothing reaches it
+# except through Caddy on 80/443.
+
+YOUR_DOMAIN {
+    reverse_proxy 127.0.0.1:8000
+    encode gzip
+    header {
+        # HSTS is also set by the app on HTTPS responses; this is the
+        # belt-and-braces copy at the edge.
+        Strict-Transport-Security "max-age=63072000; includeSubDomains"
+    }
+}

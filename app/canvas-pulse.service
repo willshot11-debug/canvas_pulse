@@ -1,0 +1,17 @@
+[Unit]
+Description=Canvas Pulse — morning briefing from your Canvas
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/canvas-pulse/app
+EnvironmentFile=/etc/canvas-pulse.env
+ExecStart=/home/ubuntu/canvas-pulse/app/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+# The app is small (one Python process, SQLite). 512M is generous.
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target
