@@ -221,3 +221,24 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
    retention passes).
 5. PWA / native app only after retention proves out — the web app IS the
    validation vehicle.
+
+## The look (v5 redesign — dark, phone-first, futuristic)
+
+Design system in `app/static/app.css`: near-black background (#0B0B10),
+dark cards, 16–20px radii, one sunrise red-orange gradient accent, big
+clean stat numbers, system font stack. The landing page is a hero (big
+headline, gradient accent, one Microsoft sign-in button, trust row).
+The briefing adds engagement computed from real data only: a daily
+streak (consecutive days with a saved briefing), stat chips (due this
+week, points on the line, next-deadline countdown), a Mon–Sun week
+strip with deadline dots and point totals, per-course color chips, and
+check-off cards (`POST /done` toggles `db.done_items` — never rebuilds
+the briefing or calls Canvas). `/ask` is chat-style bubbles.
+Animations are all self-hosted in `app/static/`: Lottie player
+(`lottie.min.js`, lottie-web 5.12.2) + three free LottieFiles JSONs
+(`animations/sunrise.json` on the hero, `animations/check.json` when
+an item is marked done, `animations/loading.json` in the overlay while
+the briefing builds), plus CSS micro-interactions (button press,
+card hover lifts, animated gradient, pulsing countdown and streak
+flame) and a pure CSS/JS confetti burst when the last item due today
+is checked off. No CDN, no CSP change — everything is same-origin.

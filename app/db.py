@@ -4,18 +4,22 @@ Tables:
   users(id, email UNIQUE, token_enc BLOB, briefing_time TEXT, window_days INT,
         created_at TEXT)
   briefings(id, user_id, run_date TEXT, text TEXT, items_json TEXT, created_at TEXT)
+  done_items(id, user_id, item_key TEXT, done_at TEXT) — per-user check-offs
 
 One row per user; one briefing row per user per day. No Canvas data is
 stored except the day's briefing output — the token is the only credential,
 and it lives encrypted (see crypto.py).
 """
 import json
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-DB_PATH = Path(__file__).with_name("canvas_pulse.db")
+DB_PATH = Path(os.environ.get(
+    "CANVAS_PULSE_DB",
+    str(Path(__file__).with_name("canvas_pulse.db"))))
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
 SCHEMA = """
@@ -75,6 +79,14 @@ CREATE TABLE IF NOT EXISTS waitlist (
   source TEXT NOT NULL DEFAULT 'upgrade-page',
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS done_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  item_key TEXT NOT NULL,
+  done_at TEXT NOT NULL,
+  UNIQUE(user_id, item_key)
+);
+CREATE INDEX IF NOT EXISTS idx_done_user ON done_items(user_id);
 """
 
 _MIGRATIONS = [
@@ -189,8 +201,53 @@ def delete_user_token(user_id):
     conn.execute("DELETE FROM briefings WHERE user_id=?", (user_id,))
     conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
     conn.execute("DELETE FROM curated WHERE user_id=?", (user_id,))
+    conn.execute("DELETE FROM done_items WHERE user_id=?", (user_id,))
     conn.commit()
     conn.close()
+
+
+# --- done items (per-user check-offs on briefing cards) -----------------
+
+def toggle_done(user_id, item_key):
+    """Flip a check-off. Returns True when the item is now done."""
+    conn = connect()
+    row = conn.execute(
+        "SELECT id FROM done_items WHERE user_id=? AND item_key=?",
+        (user_id, item_key)).fetchone()
+    if row:
+        conn.execute(
+            "DELETE FROM done_items WHERE user_id=? AND item_key=?",
+            (user_id, item_key))
+        done = False
+    else:
+        conn.execute(
+            "INSERT INTO done_items (user_id, item_key, done_at)"
+            " VALUES (?, ?, ?)",
+            (user_id, item_key, datetime.now(LOCAL_TZ).isoformat()))
+        done = True
+    conn.commit()
+    conn.close()
+    return done
+
+
+def list_done_keys(user_id):
+    """Set of item_keys the user has checked off."""
+    conn = connect()
+    rows = conn.execute(
+        "SELECT item_key FROM done_items WHERE user_id=?",
+        (user_id,)).fetchall()
+    conn.close()
+    return {r["item_key"] for r in rows}
+
+
+def briefing_dates(user_id):
+    """Run dates with a saved briefing, most recent first."""
+    conn = connect()
+    rows = conn.execute(
+        "SELECT run_date FROM briefings WHERE user_id=? ORDER BY run_date DESC",
+        (user_id,)).fetchall()
+    conn.close()
+    return [r["run_date"] for r in rows]
 
 
 def save_briefing(user_id, run_date, text, items):

@@ -10,6 +10,7 @@ Routes:
   POST /signup            verify the token, encrypt + store it, sign you in
   GET  /login             school Microsoft sign-in via Canvas OAuth2
   GET  /briefing          today's briefing for the signed-in user
+  POST /done              toggle a check-off on one briefing item
   GET  /ask  POST /ask    ask about your week, from your own Canvas data
   POST /logout            sign out (deletes the session)
   GET  /demo              the briefing format on sample data — no token needed
@@ -27,9 +28,11 @@ key (generate with: .venv/bin/python -c "from cryptography.fernet import
 Fernet; print(Fernet.generate_key().decode())"), add a daily cron hitting
 POST /run-daily. SQLite is fine for the beta; move to Postgres at Gate 2.
 """
+import hashlib
 import html as html_lib
+import json
 import sys
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -95,7 +98,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 # or the install prompt are unavailable, the page just works without them.
 PWA_HEAD = """
 <link rel="manifest" href="/static/manifest.webmanifest">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#0b0b10">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Canvas Pulse">
@@ -105,24 +108,52 @@ PWA_HEAD = """
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/static/sw.js', {scope: '/'}).catch(function(){});
     }
-    var installBtn = document.getElementById('install-btn');
-    var iosHint = document.getElementById('ios-hint');
     var deferred = null;
     window.addEventListener('beforeinstallprompt', function(e){
       e.preventDefault();
       deferred = e;
-      if (installBtn) installBtn.hidden = false;
+      var b = document.getElementById('install-btn');
+      if (b) b.hidden = false;
     });
-    if (installBtn) installBtn.addEventListener('click', function(){
-      if (!deferred) return;
-      deferred.prompt();
-      if (deferred.userChoice) {
-        deferred.userChoice.then(function(){ deferred = null; installBtn.hidden = true; }).catch(function(){});
+    document.addEventListener('DOMContentLoaded', function(){
+      var installBtn = document.getElementById('install-btn');
+      if (installBtn) installBtn.addEventListener('click', function(){
+        if (!deferred) return;
+        deferred.prompt();
+        if (deferred.userChoice) {
+          deferred.userChoice.then(function(){ deferred = null; installBtn.hidden = true; }).catch(function(){});
+        }
+      });
+      var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+      var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+      var iosHint = document.getElementById('ios-hint');
+      if (isIOS && !isStandalone && iosHint) iosHint.hidden = false;
+    });
+    // Check-off toggle: play the Lottie check when animations.js is
+    // loaded, otherwise submit immediately. Defined here (inline, so
+    // it always exists) — animations.js only provides __cpCheckAnim.
+    window.cpDoneToggle = function(box){
+      if (window.__cpCheckAnim) { window.__cpCheckAnim(box); }
+      else { box.form.submit(); }
+    };
+    // Submit feedback: spin the submit button, and for the signup
+    // form (which builds the briefing server-side) show the loading
+    // overlay with the Lottie spinner while the server works.
+    document.addEventListener('submit', function(e){
+      var f = e.target;
+      var b = f.querySelector('button[type="submit"], button:not([type])');
+      if (b && !b.classList.contains('is-loading')) {
+        b.classList.add('is-loading');
+        b.disabled = true;
       }
-    });
-    var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
-    var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-    if (isIOS && !isStandalone && iosHint) iosHint.hidden = false;
+      if (f.getAttribute('action') === '/signup') {
+        var o = document.getElementById('loading-overlay');
+        if (o) {
+          o.hidden = false;
+          if (window.__cpShowLoading) window.__cpShowLoading();
+        }
+      }
+    }, true);
   } catch (e) {}
 })();
 </script>
@@ -154,31 +185,19 @@ DEMO_GUIDES = [{
     "url": "",
 }]
 
-PAGE_CSS = """
-body{font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:640px;
-margin:40px auto;padding:0 16px;line-height:1.5;color:#111}
-h1{font-size:26px} input,select{width:100%;padding:10px;margin:6px 0 14px;
-font-size:16px;border:1px solid #ccc;border-radius:8px;box-sizing:border-box}
-button{background:#111;color:#fff;border:0;padding:12px 20px;font-size:16px;
-border-radius:8px;cursor:pointer} pre{background:#f4f4f4;padding:16px;
-border-radius:8px;white-space:pre-wrap;font-size:15px}
-.note{color:#555;font-size:14px} .flag{color:#8a5a00}
-a{color:#111}
-[hidden]{display:none!important}
-button.big{display:block;width:100%;padding:16px;font-size:18px}
-#install-btn{display:block;width:100%;padding:14px;font-size:16px;
-background:#fff;color:#111;border:1px solid #111;margin-top:12px}
-details{margin-top:28px;border-top:1px solid #ddd;padding-top:16px}
-summary{cursor:pointer;color:#555;font-size:14px}
-"""
+# Design system lives in app/static/app.css (dark, phone-first).
+# Every page links it — see page() and SIGNUP_HTML below.
+APP_CSS_LINK = '<link rel="stylesheet" href="/static/app.css">'
 
 SIGNUP_HTML = f"""<!doctype html><html><head><meta name="viewport"
 content="width=device-width,initial-scale=1"><title>Canvas Pulse</title>
-{PWA_HEAD}<style>{PAGE_CSS}</style></head><body>
-<h1>Canvas Pulse</h1>
-<p><b>Your Canvas, translated for you.</b> One morning report built from
-<em>your</em> courses, <em>your</em> deadlines, <em>your</em> #1 task —
-plus study guides from your slides and a look at the week ahead.</p>
+{PWA_HEAD}{APP_CSS_LINK}</head><body>
+<div class="hero">
+<div id="hero-anim" class="hero-anim" aria-label="Sunrise animation"></div>
+<h1 class="hero-title">Your Canvas,<br><span class="grad">translated for you.</span></h1>
+<p class="hero-sub">One morning report built from <em>your</em> courses,
+<em>your</em> deadlines, <em>your</em> #1 task — plus study guides from
+your slides and a look at the week ahead.</p>
 <p><a href="/login"><button class="big">Sign in with {auth.SCHOOL_NAME} Microsoft</button></a></p>
 <button id="install-btn" hidden>Add to Home Screen</button>
 <p id="ios-hint" class="note" hidden>On iPhone: tap Share, then Add to Home Screen.</p>
@@ -186,12 +205,13 @@ plus study guides from your slides and a look at the week ahead.</p>
 one you use for Canvas — then straight back here, signed in for 30 days.
 No token to copy.</p>
 <p><a href="/demo">See a sample morning report →</a></p>
-<p class="note">We never see your password. Your Canvas access is encrypted
-and you can revoke it anytime. <a href="/privacy">How your
-information is protected →</a></p>
-<p class="note">Made by an SDSU student, for SDSU students.</p>
-<p class="note">Free this semester (beta). Then $15/semester. Bring 5
-classmates and your next semester is free.</p>
+<div class="trust-row">
+<span><a href="/privacy">Your info is protected</a></span>
+<span>Made by an SDSU student</span>
+<span>Free this semester (beta)</span>
+</div>
+<p class="note">Then $15/semester. Bring 5 classmates and your next
+semester is free.</p>
 <details>
 <summary>Having trouble signing in? Use a Canvas token instead</summary>
 <form method="post" action="/signup">
@@ -214,13 +234,17 @@ it anytime.</p>
 <button type="submit">Start my briefing</button>
 </form>
 </details>
+</div>
+<div id="loading-overlay" hidden><div id="loading-anim"></div><p>Building your morning report…</p></div>
+<script src="/static/lottie.min.js"></script>
+<script src="/static/animations.js"></script>
 </body></html>"""
 
 
 def page(title, body):
     return (f"<!doctype html><html><head><meta name='viewport' "
             f"content='width=device-width,initial-scale=1'><title>{title}"
-            f"</title>{PWA_HEAD}<style>{PAGE_CSS}</style></head><body>{body}</body></html>")
+            f"</title>{PWA_HEAD}{APP_CSS_LINK}</head><body>{body}</body></html>")
 
 
 @app.get("/")
@@ -471,6 +495,189 @@ def signup(request: Request, email: str = Form(...), token: str = Form(...),
     return resp
 
 
+# ------------------------------------------- briefing engagement layer ----
+# Everything here is computed from REAL saved data only: the day's
+# briefing items (db.briefings.items_json) and the run dates in
+# db.briefings. No AI calls, no guesses, no exam predictions.
+
+_COURSE_PALETTE = ["#ff6b6b", "#ffa94d", "#ffd43b",
+                   "#69db7c", "#4dabf7", "#b197fc"]
+
+
+def _course_color(course):
+    """Deterministic chip color per course name (hash -> fixed palette)."""
+    h = int(hashlib.md5((course or "Canvas").encode()).hexdigest(), 16)
+    return _COURSE_PALETTE[h % len(_COURSE_PALETTE)]
+
+
+def _fmt_points(value):
+    """0.5 -> '0.5', 16.0 -> '16', None -> ''."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return "%g" % value
+
+
+def _item_key(it):
+    """Stable key for a check-off. Canvas items carry no id, so the
+    fallback is kind + title + due time — stable across rebuilds of
+    the same briefing."""
+    kind = it.get("kind") or "assignment"
+    if it.get("id") is not None:
+        return f"{kind}:{it.get('source') or 'canvas'}:{it['id']}"
+    return (f"{kind}:{it.get('name') or it.get('label') or ''}:"
+            f"{it.get('due_at') or it.get('date') or ''}")
+
+
+def _countdown(due, now):
+    """'in 26h 14m' style countdown from now. Never negative: an item
+    past due (stale demo data) reads 'due now'."""
+    secs = int((due - now).total_seconds())
+    if secs <= 0:
+        return "due now"
+    if secs < 3600:
+        return f"in {secs // 60}m"
+    if secs < 48 * 3600:
+        return f"in {secs // 3600}h {(secs % 3600) // 60:02d}m"
+    return f"in {secs // 86400}d {(secs % 86400) // 3600}h"
+
+
+def _streak(user_id, today):
+    """Consecutive days ending today with a saved briefing."""
+    have = set(db.briefing_dates(user_id))
+    day = date.fromisoformat(today)
+    n = 0
+    while day.isoformat() in have:
+        n += 1
+        day -= timedelta(days=1)
+    return n
+
+
+def _streak_html(user_id, today):
+    n = _streak(user_id, today)
+    if n >= 2:
+        return (f"<div class='streak-chip'><span class='flame'>🔥</span> "
+                f"{n}-day streak</div>")
+    return ("<div class='streak-chip'>Start your streak — "
+            "open tomorrow</div>")
+
+
+def _parse_items(saved):
+    """Parsed items from a saved briefing row (Canvas items only)."""
+    if not saved:
+        return []
+    try:
+        items = json.loads(saved.get("items_json") or "[]")
+    except (ValueError, TypeError):
+        return []
+    return [it for it in items if isinstance(it, dict)]
+
+
+def _remaining(items, done_keys):
+    """(item, due) pairs for items not checked off, due parsed."""
+    out = []
+    for it in items:
+        if _item_key(it) in done_keys:
+            continue
+        due = engine.parse_dt(it.get("due_at"))
+        if due:
+            out.append((it, due))
+    return out
+
+
+def _stat_chips_html(items, done_keys, now):
+    """Deadlines this week, points on the line, next deadline countdown.
+    All counts are REMAINING items only — checked-off work is out."""
+    remaining = _remaining(items, done_keys)
+    week = [it for it, due in remaining
+            if due <= now + timedelta(days=7)]
+    pts = sum(it["points"] for it, _ in remaining
+              if isinstance(it.get("points"), (int, float)))
+    if remaining:
+        nxt, due = min(remaining, key=lambda pair: pair[1])
+        next_html = (f"<div class='num' style='font-size:18px'>"
+                     f"{html_lib.escape(nxt.get('course') or '')} — "
+                     f"{html_lib.escape(nxt.get('name') or '')}</div>"
+                     f"<div class='sub'>{_countdown(due, now)}</div>")
+    else:
+        next_html = ("<div class='num' style='font-size:18px'>All done</div>"
+                     "<div class='sub'>Nothing left this week.</div>")
+    return (
+        "<div class='chips'>"
+        f"<div class='chip-stat'><div class='num'>{len(week)}</div>"
+        "<div class='lbl'>due this week</div></div>"
+        f"<div class='chip-stat'><div class='num'>{_fmt_points(pts)}</div>"
+        "<div class='lbl'>points on the line</div></div>"
+        f"<div class='chip-stat'>{next_html}</div>"
+        "</div>")
+
+
+def _week_strip_html(items, done_keys, today, now):
+    """Mon–Sun strip for the current week. A dot marks any day with a
+    remaining deadline; the day's remaining point total sits under it."""
+    today_d = date.fromisoformat(today)
+    monday = today_d - timedelta(days=today_d.weekday())
+    by_day = {}
+    for it, due in _remaining(items, done_keys):
+        by_day.setdefault(due.date(), []).append(it)
+    cells = []
+    for i in range(7):
+        d = monday + timedelta(days=i)
+        day_items = by_day.get(d, [])
+        pts = sum(it["points"] for it in day_items
+                  if isinstance(it.get("points"), (int, float)))
+        pts_txt = f"{_fmt_points(pts)} pts" if pts else ""
+        dot = "●" if day_items else ""
+        cls = "week-day today" if d == today_d else "week-day"
+        cells.append(
+            f"<div class='{cls}'><div class='dow'>{d.strftime('%a')}</div>"
+            f"<div class='date'>{d.day}</div>"
+            f"<div class='dot'>{dot}</div>"
+            f"<div class='pts'>{pts_txt}</div></div>")
+    return "<div class='week-strip'>" + "".join(cells) + "</div>"
+
+
+def _item_cards_html(items, done_keys, user_id, now):
+    """One checkable card per assignment, soonest first. Toggling
+    posts to /done and reloads — it never rebuilds the briefing or
+    calls Canvas."""
+    parsed = []
+    for it in items:
+        due = engine.parse_dt(it.get("due_at"))
+        if due:
+            parsed.append((it, due))
+    parsed.sort(key=lambda pair: pair[1])
+    cards = []
+    for it, due in parsed:
+        key = _item_key(it)
+        done = key in done_keys
+        pts = it.get("points")
+        pts_txt = (f" · {_fmt_points(pts)} pts"
+                   if isinstance(pts, (int, float)) else "")
+        when = "✓ Done" if done else _countdown(due, now)
+        cards.append(
+            f"<div class='item-card{' done' if done else ''}'>"
+            "<form method='post' action='/done'>"
+            "<input type='hidden' name='item_key' "
+            f"value='{html_lib.escape(key, quote=True)}'>"
+            f"<input type='hidden' name='user_id' value='{user_id}'>"
+            "<input type='checkbox' class='done-check' "
+            "onchange='window.cpDoneToggle(this)'"
+            f"{' checked' if done else ''} aria-label='Mark done'>"
+            "<span class='check-anim' hidden></span></form>"
+            "<div class='item-main'>"
+            f"<span class='course-chip' style='background:"
+            f"{_course_color(it.get('course'))}'>"
+            f"{html_lib.escape(it.get('course') or 'Canvas')}</span>"
+            f"<span class='item-name'>{html_lib.escape(it.get('name') or 'Untitled')}</span>"
+            f"<span class='item-meta'>{due.strftime('%a %b %d · %-I:%M %p')}{pts_txt}</span>"
+            "</div>"
+            f"<span class='item-when{' done-mark' if done else ''}'>{when}</span>"
+            "</div>")
+    return "".join(cards)
+
+
 @app.get("/briefing", response_class=HTMLResponse)
 def briefing(request: Request):
     user_id = sessions.get_user_id(request)
@@ -504,31 +711,107 @@ def briefing(request: Request):
                 "<h1>Canvas didn't answer</h1>"
                 "<p>Try again in a bit — nothing was saved.</p>"),
                 status_code=502)
+        saved = db.get_briefing(user_id, today)
+    items = _parse_items(saved)
+    now = datetime.now(LOCAL_TZ)
+    done_keys = db.list_done_keys(user_id)
     curated = db.get_curated(user_id, today)
-    body = f"<h1>Good morning, {html_lib.escape(user['email'])}</h1>"
+    body = (f"<h1>Good morning</h1>"
+            f"<p class='note'>{html_lib.escape(user['email'])}</p>")
+    body += _streak_html(user_id, today)
+    body += _stat_chips_html(items, done_keys, now)
+    body += "<div class='section-label'>This week</div>"
+    body += _week_strip_html(items, done_keys, today, now)
+    if items:
+        body += ("<div class='section-label'>Up next — tap the box "
+                 "when it's done</div>")
+        body += _item_cards_html(items, done_keys, user_id, now)
     if curated:
         body += ("<h2>Your plan, in plain words</h2>"
                  f"<pre>{html_lib.escape(curated)}</pre>")
     if not features.has_feature(user, "slide_ai"):
-        body += premium.locked_card_html()
-    body += (f"<pre>{html_lib.escape(text)}</pre>"
+        body += f"<div class='card'>{premium.locked_card_html()}</div>"
+    body += (f"<h2>Your full report</h2>"
+             f"<pre>{html_lib.escape(text)}</pre>"
              "<p class='note'>Built fresh from your Canvas + your syllabus. "
              "Dates marked 'from your syllabus' still need a confirm — the app "
              "never guesses a date.</p>"
              "<p><a href='/ask'>Ask about your week →</a></p>"
-             "<form method='post' action='/logout' "
-             "style='display:inline'>"
-             "<button type='submit'>Log out</button></form> "
+             "<div class='footer-actions'>"
+             "<form method='post' action='/logout'>"
+             "<button type='submit' class='ghost'>Log out</button></form>"
              "<form method='post' action='/users/"
-             f"{user_id}/revoke' style='display:inline;margin-left:8px'>"
-             "<button type='submit'>Revoke my Canvas access</button></form>"
-             " <a href='/privacy'>How your information is protected</a>")
+             f"{user_id}/revoke'>"
+             "<button type='submit' class='ghost'>Revoke my Canvas access</button></form>"
+             " <a href='/privacy'>How your information is protected</a>"
+             "</div>"
+             "<script src='/static/lottie.min.js'></script>"
+             "<script src='/static/animations.js'></script>")
+    if request.query_params.get("celebrate") == "1":
+        body += ("<script>(function(){var colors=['#ff6b6b','#ffa94d',"
+                 "'#ffd43b','#69db7c','#4dabf7','#b197fc'];"
+                 "for(var i=0;i<48;i++){var p=document.createElement('div');"
+                 "p.className='confetti-piece';"
+                 "p.style.left=(Math.random()*100)+'vw';"
+                 "p.style.background=colors[i%colors.length];"
+                 "p.style.animationDelay=(Math.random()*0.6)+'s';"
+                 "p.style.animationDuration=(2+Math.random()*1.5)+'s';"
+                 "p.style.transform='rotate('+(Math.random()*360)+'deg)';"
+                 "document.body.appendChild(p);"
+                 "(function(el){setTimeout(function(){el.remove();},4200);})(p);"
+                 "}})();</script>")
     return page("Canvas Pulse — your morning report", body)
 
 
 @app.get("/briefing/{user_id}")
 def briefing_legacy(user_id: int):
     """Old per-user links redirect to the signed-in page."""
+    return RedirectResponse("/briefing", status_code=303)
+
+
+@app.post("/done")
+def mark_done(request: Request, item_key: str = Form(...),
+              user_id: str = Form("")):
+    """Toggle a check-off on one briefing item. Session owner only:
+    no session -> 403, and a user_id that isn't the signed-in user
+    -> 403. Toggling never rebuilds the briefing or calls Canvas —
+    it just flips the row in db.done_items and reloads the page."""
+    uid = sessions.get_user_id(request)
+    if not uid:
+        return HTMLResponse(page("Not signed in",
+            "<h1>Sign in to check things off</h1>"
+            "<p><a href='/'>← Sign in</a></p>"), status_code=403)
+    if user_id:
+        try:
+            if int(user_id) != uid:
+                raise ValueError
+        except ValueError:
+            return HTMLResponse(page("Not allowed",
+                "<h1>That's not your account</h1>"
+                "<p><a href='/briefing'>← Back to your report</a></p>"),
+                status_code=403)
+    now_done = db.toggle_done(uid, item_key)
+    # Confetti when the last item due TODAY is checked off: the
+    # toggled item was due today, is now done, and nothing due today
+    # remains. Pure celebration — the query param only triggers the
+    # animation on the briefing page.
+    if now_done:
+        today = datetime.now(LOCAL_TZ).date()
+        items = _parse_items(db.get_briefing(uid, today.isoformat()))
+        done_keys = db.list_done_keys(uid)
+        toggled_today = False
+        remaining_today = 0
+        for it in items:
+            due = engine.parse_dt(it.get("due_at"))
+            if not due or due.date() != today:
+                continue
+            if _item_key(it) == item_key:
+                toggled_today = True
+            elif _item_key(it) not in done_keys:
+                remaining_today += 1
+        if toggled_today and remaining_today == 0:
+            return RedirectResponse("/briefing?celebrate=1",
+                                    status_code=303)
     return RedirectResponse("/briefing", status_code=303)
 
 
@@ -685,7 +968,12 @@ def ask_page(request: Request):
                  "from sample Fall 2026 data. <a href='/'>Sign in</a> to "
                  "ask about your own week.</p>")
     body = ("<h1>Ask about your week</h1>" + intro +
-            "<form method='post' action='/ask'>"
+            "<div class='chat'>"
+            "<div class='bubble ai'>Ask me anything about your week — "
+            "what's due, what to do first, when something is due. "
+            "I only answer from your Canvas and syllabus.</div>"
+            "</div>"
+            "<form method='post' action='/ask' class='composer'>"
             "<input name='question' required maxlength='500' "
             "placeholder='e.g. What should I do first today?'>"
             "<button type='submit'>Ask</button></form>"
@@ -720,14 +1008,17 @@ def ask_post(request: Request, question: str = Form(...)):
                 "<p>Try again in a bit.</p>"), status_code=502)
     else:
         result = ask.answer_demo_question(question)
-    sources = "".join(f"<li>{html_lib.escape(s)}</li>"
+    sources = "".join(f"<div>{html_lib.escape(s)}</div>"
                       for s in result.get("sources") or [])
-    src_block = f"<ul>{sources}</ul>" if sources else ""
+    src_block = (f"<div class='sources'>Sources:<br>{sources}</div>"
+                 if sources else "")
     body = ("<h1>Ask about your week</h1>"
-            f"<p><b>Q:</b> {html_lib.escape(question)}</p>"
-            f"<pre>{html_lib.escape(result['answer'])}</pre>"
-            f"{src_block}"
-            "<form method='post' action='/ask'>"
+            "<div class='chat'>"
+            f"<div class='bubble user'>{html_lib.escape(question)}</div>"
+            f"<div class='bubble ai'>{html_lib.escape(result['answer'])}"
+            f"{src_block}</div>"
+            "</div>"
+            "<form method='post' action='/ask' class='composer'>"
             "<input name='question' required maxlength='500' "
             "placeholder='Ask another…'>"
             "<button type='submit'>Ask</button></form>"

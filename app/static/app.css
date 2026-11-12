@@ -1,0 +1,254 @@
+/* Canvas Pulse — design system (v5 redesign).
+ *
+ * Dark, phone-first, sleek. Near-black background, dark cards, one
+ * sunrise red-orange accent (matches the app icon's red disc).
+ * All pages share this file via <link> in main.py's page() helper.
+ */
+
+:root {
+  --bg: #0b0b10;
+  --card: #14141c;
+  --card2: #1a1a24;
+  --line: #262633;
+  --text: #f5f5f7;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --accent: #ff5a2a;
+  --accent2: #ffb03a;
+  --grad: linear-gradient(135deg, #ff4d2e, #ff8a3d);
+  --good: #69db7c;
+  --radius: 18px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 16px 64px;
+  line-height: 1.55;
+}
+
+h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 12px; letter-spacing: -0.02em; }
+h2 { font-size: 19px; margin: 26px 0 10px; letter-spacing: -0.01em; }
+p { margin: 10px 0; }
+a { color: var(--text); }
+.note { color: var(--muted); font-size: 14px; }
+.flag { color: #ffb03a; }
+
+input, select {
+  width: 100%; padding: 12px 14px; margin: 6px 0 14px;
+  font-size: 16px; color: var(--text);
+  background: var(--card2); border: 1px solid var(--line);
+  border-radius: 12px; box-sizing: border-box;
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+
+button {
+  background: var(--grad); color: #fff; border: 0;
+  padding: 12px 20px; font-size: 16px; font-weight: 600;
+  border-radius: 12px; cursor: pointer;
+}
+button.ghost {
+  background: transparent; color: var(--text);
+  border: 1px solid var(--line);
+}
+button.big { display: block; width: 100%; padding: 16px; font-size: 18px; }
+#install-btn {
+  display: block; width: 100%; padding: 14px; font-size: 16px;
+  background: transparent; color: var(--text);
+  border: 1px solid var(--line); margin-top: 12px;
+}
+
+pre {
+  background: var(--card); color: var(--text);
+  padding: 18px; border-radius: var(--radius);
+  border: 1px solid var(--line);
+  white-space: pre-wrap; font-size: 15px; line-height: 1.6;
+  margin: 12px 0; overflow-wrap: break-word;
+}
+.card {
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 18px; margin: 14px 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.card h2 { margin-top: 0; }
+
+[hidden] { display: none !important; }
+
+details { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; }
+summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+
+/* ---- landing hero ---- */
+.hero { text-align: center; padding-top: 28px; }
+.hero .logo { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 10px 30px rgba(255, 90, 42, 0.35); }
+.hero-title { font-size: 42px; line-height: 1.05; margin: 20px 0 10px; letter-spacing: -0.03em; }
+.grad {
+  background: var(--grad);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.hero-sub { color: var(--muted); font-size: 17px; max-width: 480px; margin: 0 auto 22px; }
+.hero .big { max-width: 420px; margin: 0 auto; }
+.trust-row {
+  display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center;
+  margin-top: 22px; color: var(--muted); font-size: 13px;
+}
+.trust-row a { color: var(--muted); }
+
+/* ---- briefing engagement ---- */
+.streak-chip {
+  display: inline-block; background: var(--card2);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 14px; font-size: 14px; font-weight: 600;
+  margin: 4px 0 14px;
+}
+.streak-chip .flame { color: var(--accent2); }
+
+.chips { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
+.chip-stat {
+  flex: 1; min-width: 100px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+}
+.chip-stat .num { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.chip-stat .lbl { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.chip-stat .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+
+.week-strip {
+  display: flex; gap: 6px; margin: 16px 0 6px;
+}
+.week-day {
+  flex: 1; text-align: center; background: var(--card);
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: 10px 2px 8px; min-width: 0;
+}
+.week-day.today { border-color: var(--accent); background: var(--card2); }
+.week-day .dow { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.week-day .date { font-size: 17px; font-weight: 700; margin-top: 2px; }
+.week-day .dot { font-size: 12px; color: var(--accent2); line-height: 1; margin-top: 2px; min-height: 12px; }
+.week-day .pts { font-size: 10px; color: var(--muted); margin-top: 1px; min-height: 12px; }
+
+.section-label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--faint); margin: 24px 0 8px;
+}
+
+.item-card {
+  display: flex; align-items: flex-start; gap: 12px;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 16px; padding: 14px; margin: 8px 0;
+}
+.item-card.done { opacity: 0.45; }
+.item-card.done .item-name { text-decoration: line-through; }
+.done-check { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
+.item-main { flex: 1; min-width: 0; }
+.course-chip {
+  display: inline-block; font-size: 11px; font-weight: 700;
+  letter-spacing: 0.04em; color: #0b0b10;
+  padding: 3px 9px; border-radius: 999px; margin-bottom: 5px;
+}
+.item-name { display: block; font-weight: 600; font-size: 16px; line-height: 1.3; }
+.item-meta { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.item-when {
+  flex-shrink: 0; text-align: right; font-size: 13px; font-weight: 600;
+  color: var(--accent2); white-space: nowrap; padding-top: 2px;
+}
+.item-when.done-mark { color: var(--good); }
+
+/* ---- chat (/ask) ---- */
+.chat { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; }
+.bubble {
+  max-width: 88%; padding: 14px 16px; border-radius: 18px;
+  font-size: 15px; line-height: 1.55; overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+.bubble.user {
+  align-self: flex-end; background: var(--grad); color: #fff;
+  border-bottom-right-radius: 6px;
+}
+.bubble.ai {
+  align-self: flex-start; background: var(--card);
+  border: 1px solid var(--line); border-bottom-left-radius: 6px;
+}
+.bubble.ai pre { background: var(--card2); border: none; margin: 8px 0 0; padding: 12px; }
+.composer { display: flex; gap: 10px; margin-top: 16px; }
+.composer input { margin: 0; flex: 1; }
+.composer button { padding: 12px 18px; }
+.sources { color: var(--muted); font-size: 13px; margin: 4px 0 0 4px; }
+
+.footer-actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.footer-actions .note { margin: 0; }
+
+/* ---- micro-interactions (v5.1, futuristic layer) ---- */
+button, .item-card, .chip-stat, .card {
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+button:active { transform: scale(0.97); }
+button:hover { filter: brightness(1.1); }
+.item-card:hover, .chip-stat:hover { transform: translateY(-2px); border-color: #3a3a4a; }
+.card:hover { border-color: #33333f; }
+
+/* Animated sunrise gradient on the hero headline. */
+.grad {
+  background-size: 200% 200%;
+  animation: gradShift 6s ease infinite;
+}
+@keyframes gradShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* Gentle pulse on the live countdown, and on the streak flame. */
+.item-when { animation: softPulse 2.4s ease-in-out infinite; }
+.item-when.done-mark { animation: none; }
+@keyframes softPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+.streak-chip .flame { display: inline-block; animation: flamePulse 2.4s ease-in-out infinite; }
+@keyframes flamePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.25); }
+}
+
+/* Loading state on submit buttons (e.g. while the briefing builds). */
+button.is-loading { color: transparent !important; pointer-events: none; position: relative; }
+button.is-loading::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 18px; height: 18px; margin: -9px 0 0 -9px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff; border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Lottie slots. The sunrise scene carries its own sky, so it sits in
+ * a rounded window like a little morning-sky card. */
+.hero-anim { width: 280px; height: 104px; margin: 0 auto; border-radius: 18px; overflow: hidden; }
+.hero-anim svg { display: block; }
+.check-anim { width: 26px; height: 26px; flex-shrink: 0; margin-top: 0; }
+
+/* Full-screen loading overlay while the briefing builds. */
+#loading-overlay {
+  position: fixed; inset: 0; z-index: 9998;
+  background: rgba(11, 11, 16, 0.96);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; color: var(--muted); font-size: 15px;
+}
+#loading-anim { width: 140px; height: 140px; }
+
+/* Confetti burst (pure CSS/JS, no dependency) when the last item due
+ * today is checked off. Pieces are created by an inline script on
+ * the briefing page and remove themselves after falling. */
+.confetti-piece {
+  position: fixed; top: -16px; width: 10px; height: 14px; z-index: 9999;
+  border-radius: 2px; pointer-events: none;
+  animation-name: confettiFall; animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes confettiFall {
+  to { transform: translateY(105vh) rotate(720deg); opacity: 0.9; }
+}
