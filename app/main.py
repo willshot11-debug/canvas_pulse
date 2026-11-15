@@ -98,7 +98,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 # or the install prompt are unavailable, the page just works without them.
 PWA_HEAD = """
 <link rel="manifest" href="/static/manifest.webmanifest">
-<meta name="theme-color" content="#0b0b10">
+<meta name="theme-color" content="#f8f9fa">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Canvas Pulse">
@@ -185,13 +185,19 @@ DEMO_GUIDES = [{
     "url": "",
 }]
 
-# Design system lives in app/static/app.css (dark, phone-first).
-# Every page links it — see page() and SIGNUP_HTML below.
+# Design system lives in app/static/app.css (v8: Gemini-style, light,
+# academic, phone-first). Every page links it — see page() and
+# SIGNUP_HTML below.
 APP_CSS_LINK = '<link rel="stylesheet" href="/static/app.css">'
+
+# Slim app bar on every page: the Gemini-style sparkle mark + name.
+APP_BAR = ('<header class="app-bar"><span class="sparkle">✦</span>'
+           '<span class="app-bar-name">Canvas Pulse</span></header>')
 
 SIGNUP_HTML = f"""<!doctype html><html><head><meta name="viewport"
 content="width=device-width,initial-scale=1"><title>Canvas Pulse</title>
 {PWA_HEAD}{APP_CSS_LINK}</head><body>
+{APP_BAR}
 <div class="hero">
 <div id="hero-anim" class="hero-anim" aria-label="Sunrise animation"></div>
 <h1 class="hero-title">Your Canvas,<br><span class="grad">translated for you.</span></h1>
@@ -244,7 +250,8 @@ it anytime.</p>
 def page(title, body):
     return (f"<!doctype html><html><head><meta name='viewport' "
             f"content='width=device-width,initial-scale=1'><title>{title}"
-            f"</title>{PWA_HEAD}{APP_CSS_LINK}</head><body>{body}</body></html>")
+            f"</title>{PWA_HEAD}{APP_CSS_LINK}</head><body>{APP_BAR}"
+            f"{body}</body></html>")
 
 
 @app.get("/")
@@ -500,8 +507,8 @@ def signup(request: Request, email: str = Form(...), token: str = Form(...),
 # briefing items (db.briefings.items_json) and the run dates in
 # db.briefings. No AI calls, no guesses, no exam predictions.
 
-_COURSE_PALETTE = ["#ff6b6b", "#ffa94d", "#ffd43b",
-                   "#69db7c", "#4dabf7", "#b197fc"]
+_COURSE_PALETTE = ["#d3e3fd", "#eaddff", "#f8d7e3",
+                   "#ceead6", "#feefc3", "#cbf0f8"]
 
 
 def _course_color(course):
@@ -649,15 +656,21 @@ def _item_cards_html(items, done_keys, user_id, now):
             parsed.append((it, due))
     parsed.sort(key=lambda pair: pair[1])
     cards = []
+    first_pending = True  # the soonest undone item is the #1 task:
+    # it gets the gradient ring + "do this first" badge (CSS only).
     for it, due in parsed:
         key = _item_key(it)
         done = key in done_keys
+        top_task = (not done) and first_pending
+        if top_task:
+            first_pending = False
         pts = it.get("points")
         pts_txt = (f" · {_fmt_points(pts)} pts"
                    if isinstance(pts, (int, float)) else "")
         when = "✓ Done" if done else _countdown(due, now)
         cards.append(
-            f"<div class='item-card{' done' if done else ''}'>"
+            f"<div class='item-card{' done' if done else ''}"
+            f"{' top-task' if top_task else ''}'>"
             "<form method='post' action='/done'>"
             "<input type='hidden' name='item_key' "
             f"value='{html_lib.escape(key, quote=True)}'>"
@@ -748,8 +761,8 @@ def briefing(request: Request):
              "<script src='/static/lottie.min.js'></script>"
              "<script src='/static/animations.js'></script>")
     if request.query_params.get("celebrate") == "1":
-        body += ("<script>(function(){var colors=['#ff6b6b','#ffa94d',"
-                 "'#ffd43b','#69db7c','#4dabf7','#b197fc'];"
+        body += ("<script>(function(){var colors=['#4796e3','#9177c7',"
+                 "'#d96570','#8ab4f8','#c9a7eb','#f4a7b9'];"
                  "for(var i=0;i<48;i++){var p=document.createElement('div');"
                  "p.className='confetti-piece';"
                  "p.style.left=(Math.random()*100)+'vw';"

@@ -1,79 +1,95 @@
-/* Canvas Pulse — design system (v5 redesign).
+/* Canvas Pulse — design system (v8 redesign).
  *
- * Dark, phone-first, sleek. Near-black background, dark cards, one
- * sunrise red-orange accent (matches the app icon's red disc).
+ * Gemini-style, academic, phone-first. Light, airy background;
+ * Google's Gemini gradient (blue -> violet -> pink) used sparingly
+ * as accents — the sparkle mark, the #1-task highlight, the ask
+ * button. Course cards, deadlines, points and the week strip stay
+ * front and center: this is classes, not a chat app.
  * All pages share this file via <link> in main.py's page() helper.
  */
 
 :root {
-  --bg: #0b0b10;
-  --card: #14141c;
-  --card2: #1a1a24;
-  --line: #262633;
-  --text: #f5f5f7;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-  --accent: #ff5a2a;
-  --accent2: #ffb03a;
-  --grad: linear-gradient(135deg, #ff4d2e, #ff8a3d);
-  --good: #69db7c;
-  --radius: 18px;
+  --bg: #f8f9fa;
+  --card: #ffffff;
+  --card2: #f0f4f9;
+  --line: #e3e6ea;
+  --line-soft: #eef0f3;
+  --text: #1f1f1f;
+  --muted: #5f6368;
+  --faint: #80868b;
+  --link: #1a73e8;
+  --good: #188038;
+  --warn: #b06000;
+  /* Gemini signature gradient: blue -> violet -> pink. */
+  --grad: linear-gradient(135deg, #4796e3 0%, #9177c7 48%, #d96570 100%);
+  --grad-blue: #4796e3;
+  --grad-violet: #9177c7;
+  --grad-pink: #d96570;
+  --radius: 24px;
+  --shadow: 0 1px 3px rgba(60, 64, 67, 0.12), 0 4px 12px rgba(60, 64, 67, 0.08);
+  --shadow-lg: 0 2px 6px rgba(60, 64, 67, 0.14), 0 8px 24px rgba(60, 64, 67, 0.10);
 }
 
 * { box-sizing: border-box; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-family: "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   max-width: 680px;
   margin: 0 auto;
-  padding: 28px 16px 64px;
+  padding: 0 16px 64px;
   line-height: 1.55;
 }
 
-h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 12px; letter-spacing: -0.02em; }
-h2 { font-size: 19px; margin: 26px 0 10px; letter-spacing: -0.01em; }
+h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 12px; letter-spacing: -0.02em; font-weight: 700; }
+h2 { font-size: 19px; margin: 26px 0 10px; letter-spacing: -0.01em; font-weight: 700; }
 p { margin: 10px 0; }
-a { color: var(--text); }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
 .note { color: var(--muted); font-size: 14px; }
-.flag { color: #ffb03a; }
+.flag { color: var(--warn); }
 
 input, select {
   width: 100%; padding: 12px 14px; margin: 6px 0 14px;
   font-size: 16px; color: var(--text);
-  background: var(--card2); border: 1px solid var(--line);
-  border-radius: 12px; box-sizing: border-box;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 14px; box-sizing: border-box;
 }
-input:focus, select:focus { outline: none; border-color: var(--accent); }
+input:focus, select:focus {
+  outline: none; border-color: var(--grad-blue);
+  box-shadow: 0 0 0 3px rgba(71, 150, 227, 0.18);
+}
 
 button {
   background: var(--grad); color: #fff; border: 0;
   padding: 12px 20px; font-size: 16px; font-weight: 600;
-  border-radius: 12px; cursor: pointer;
+  border-radius: 999px; cursor: pointer;
+  box-shadow: 0 1px 4px rgba(60, 64, 67, 0.20);
 }
+button:hover { filter: brightness(1.06); }
 button.ghost {
-  background: transparent; color: var(--text);
-  border: 1px solid var(--line);
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--line); box-shadow: none;
 }
 button.big { display: block; width: 100%; padding: 16px; font-size: 18px; }
 #install-btn {
   display: block; width: 100%; padding: 14px; font-size: 16px;
-  background: transparent; color: var(--text);
-  border: 1px solid var(--line); margin-top: 12px;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--line); margin-top: 12px; box-shadow: none;
 }
 
 pre {
   background: var(--card); color: var(--text);
-  padding: 18px; border-radius: var(--radius);
-  border: 1px solid var(--line);
+  padding: 18px 20px; border-radius: 20px;
+  border: 1px solid var(--line); box-shadow: var(--shadow);
   white-space: pre-wrap; font-size: 15px; line-height: 1.6;
   margin: 12px 0; overflow-wrap: break-word;
 }
 .card {
   background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: 18px; margin: 14px 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius); padding: 20px; margin: 14px 0;
+  box-shadow: var(--shadow);
 }
 .card h2 { margin-top: 0; }
 
@@ -82,10 +98,23 @@ pre {
 details { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; }
 summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 
+/* ---- app bar (every page) ---- */
+.app-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 14px 2px 10px;
+  font-size: 17px; font-weight: 700; letter-spacing: -0.01em;
+  color: var(--text);
+}
+.app-bar .sparkle { font-size: 20px; line-height: 1; }
+.sparkle {
+  background: var(--grad);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+
 /* ---- landing hero ---- */
-.hero { text-align: center; padding-top: 28px; }
-.hero .logo { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 10px 30px rgba(255, 90, 42, 0.35); }
-.hero-title { font-size: 42px; line-height: 1.05; margin: 20px 0 10px; letter-spacing: -0.03em; }
+.hero { text-align: center; padding-top: 12px; }
+.hero-title { font-size: 40px; line-height: 1.05; margin: 20px 0 10px; letter-spacing: -0.03em; }
 .grad {
   background: var(--grad);
   -webkit-background-clip: text; background-clip: text;
@@ -101,17 +130,18 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 
 /* ---- briefing engagement ---- */
 .streak-chip {
-  display: inline-block; background: var(--card2);
+  display: inline-block; background: var(--card);
   border: 1px solid var(--line); border-radius: 999px;
   padding: 6px 14px; font-size: 14px; font-weight: 600;
-  margin: 4px 0 14px;
+  margin: 4px 0 14px; box-shadow: var(--shadow);
 }
-.streak-chip .flame { color: var(--accent2); }
+.streak-chip .flame { color: var(--grad-pink); }
 
 .chips { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
 .chip-stat {
   flex: 1; min-width: 100px; background: var(--card);
-  border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 20px; padding: 14px;
+  box-shadow: var(--shadow);
 }
 .chip-stat .num { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
 .chip-stat .lbl { color: var(--muted); font-size: 12px; margin-top: 2px; }
@@ -122,13 +152,17 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 }
 .week-day {
   flex: 1; text-align: center; background: var(--card);
-  border: 1px solid var(--line); border-radius: 14px;
-  padding: 10px 2px 8px; min-width: 0;
+  border: 1px solid var(--line); border-radius: 16px;
+  padding: 10px 2px 8px; min-width: 0; box-shadow: var(--shadow);
 }
-.week-day.today { border-color: var(--accent); background: var(--card2); }
+.week-day.today {
+  border: 2px solid transparent;
+  background: linear-gradient(#e8f0fe, #e8f0fe) padding-box,
+              var(--grad) border-box;
+}
 .week-day .dow { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .week-day .date { font-size: 17px; font-weight: 700; margin-top: 2px; }
-.week-day .dot { font-size: 12px; color: var(--accent2); line-height: 1; margin-top: 2px; min-height: 12px; }
+.week-day .dot { font-size: 12px; color: var(--grad-violet); line-height: 1; margin-top: 2px; min-height: 12px; }
 .week-day .pts { font-size: 10px; color: var(--muted); margin-top: 1px; min-height: 12px; }
 
 .section-label {
@@ -137,62 +171,91 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 }
 
 .item-card {
+  position: relative;
   display: flex; align-items: flex-start; gap: 12px;
   background: var(--card); border: 1px solid var(--line);
-  border-radius: 16px; padding: 14px; margin: 8px 0;
+  border-radius: 20px; padding: 14px; margin: 8px 0;
+  box-shadow: var(--shadow);
 }
-.item-card.done { opacity: 0.45; }
+.item-card.done { opacity: 0.5; }
 .item-card.done .item-name { text-decoration: line-through; }
-.done-check { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
+.done-check { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--grad-violet); flex-shrink: 0; cursor: pointer; }
 .item-main { flex: 1; min-width: 0; }
 .course-chip {
   display: inline-block; font-size: 11px; font-weight: 700;
-  letter-spacing: 0.04em; color: #0b0b10;
+  letter-spacing: 0.04em; color: #1f1f1f;
   padding: 3px 9px; border-radius: 999px; margin-bottom: 5px;
 }
 .item-name { display: block; font-weight: 600; font-size: 16px; line-height: 1.3; }
 .item-meta { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .item-when {
   flex-shrink: 0; text-align: right; font-size: 13px; font-weight: 600;
-  color: var(--accent2); white-space: nowrap; padding-top: 2px;
+  color: var(--warn); white-space: nowrap; padding-top: 2px;
 }
 .item-when.done-mark { color: var(--good); }
+
+/* The #1 task: gradient ring + sparkle badge. The badge is pure CSS
+ * (::before) so no markup change is needed. */
+.item-card.top-task {
+  border: 2px solid transparent;
+  background: linear-gradient(#ffffff, #ffffff) padding-box,
+              var(--grad) border-box;
+  margin-top: 18px;
+  box-shadow: var(--shadow-lg);
+}
+.item-card.top-task::before {
+  content: "✦ #1 — do this first";
+  position: absolute; top: -12px; left: 14px;
+  background: var(--grad); color: #fff;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
+  padding: 3px 10px; border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(60, 64, 67, 0.25);
+  white-space: nowrap;
+}
 
 /* ---- chat (/ask) ---- */
 .chat { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; }
 .bubble {
-  max-width: 88%; padding: 14px 16px; border-radius: 18px;
+  max-width: 88%; padding: 14px 16px; border-radius: 20px;
   font-size: 15px; line-height: 1.55; overflow-wrap: break-word;
   white-space: pre-wrap;
 }
 .bubble.user {
-  align-self: flex-end; background: var(--grad); color: #fff;
+  align-self: flex-end; background: #e8f0fe; color: var(--text);
   border-bottom-right-radius: 6px;
 }
 .bubble.ai {
   align-self: flex-start; background: var(--card);
   border: 1px solid var(--line); border-bottom-left-radius: 6px;
+  box-shadow: var(--shadow);
 }
-.bubble.ai pre { background: var(--card2); border: none; margin: 8px 0 0; padding: 12px; }
-.composer { display: flex; gap: 10px; margin-top: 16px; }
-.composer input { margin: 0; flex: 1; }
-.composer button { padding: 12px 18px; }
+.bubble.ai pre { background: var(--card2); border: none; box-shadow: none; margin: 8px 0 0; padding: 12px; }
+.composer { display: flex; gap: 10px; margin-top: 16px; align-items: center; }
+.composer input {
+  margin: 0; flex: 1; border-radius: 999px; padding: 13px 18px;
+  background: var(--card); box-shadow: var(--shadow);
+}
+.composer button { padding: 13px 22px; flex-shrink: 0; }
 .sources { color: var(--muted); font-size: 13px; margin: 4px 0 0 4px; }
 
 .footer-actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .footer-actions .note { margin: 0; }
+.footer-actions a { color: var(--muted); }
 
-/* ---- micro-interactions (v5.1, futuristic layer) ---- */
+/* ---- micro-interactions ---- */
 button, .item-card, .chip-stat, .card {
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 button:active { transform: scale(0.97); }
-button:hover { filter: brightness(1.1); }
-.item-card:hover, .chip-stat:hover { transform: translateY(-2px); border-color: #3a3a4a; }
-.card:hover { border-color: #33333f; }
+button:hover { filter: brightness(1.06); }
+.item-card:hover, .chip-stat:hover { transform: translateY(-2px); border-color: #d2d5da; box-shadow: var(--shadow-lg); }
+.card:hover { border-color: #d2d5da; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--grad-blue); outline-offset: 2px;
+}
 
-/* Animated sunrise gradient on the hero headline. */
-.grad {
+/* Animated gradient on the hero headline + sparkle. */
+.grad, .sparkle {
   background-size: 200% 200%;
   animation: gradShift 6s ease infinite;
 }
@@ -225,16 +288,16 @@ button.is-loading::after {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Lottie slots. The sunrise scene carries its own sky, so it sits in
- * a rounded window like a little morning-sky card. */
-.hero-anim { width: 280px; height: 104px; margin: 0 auto; border-radius: 18px; overflow: hidden; }
+/* Lottie slots. The sunrise scene is a pastel sky, so it sits in a
+ * rounded window like a little morning-sky card. */
+.hero-anim { width: 280px; height: 104px; margin: 0 auto; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); }
 .hero-anim svg { display: block; }
 .check-anim { width: 26px; height: 26px; flex-shrink: 0; margin-top: 0; }
 
 /* Full-screen loading overlay while the briefing builds. */
 #loading-overlay {
   position: fixed; inset: 0; z-index: 9998;
-  background: rgba(11, 11, 16, 0.96);
+  background: rgba(248, 249, 250, 0.97);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; color: var(--muted); font-size: 15px;
 }
@@ -242,7 +305,8 @@ button.is-loading::after {
 
 /* Confetti burst (pure CSS/JS, no dependency) when the last item due
  * today is checked off. Pieces are created by an inline script on
- * the briefing page and remove themselves after falling. */
+ * the briefing page and remove themselves after falling. Colors are
+ * the Gemini gradient palette (set in main.py). */
 .confetti-piece {
   position: fixed; top: -16px; width: 10px; height: 14px; z-index: 9999;
   border-radius: 2px; pointer-events: none;
