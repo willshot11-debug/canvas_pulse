@@ -1,10 +1,13 @@
-/* Canvas Pulse — design system (v8 redesign).
+/* Canvas Pulse — design system (v9: v8's Gemini-style light academic
+ * look + personalization and complete-app polish).
  *
  * Gemini-style, academic, phone-first. Light, airy background;
  * Google's Gemini gradient (blue -> violet -> pink) used sparingly
  * as accents — the sparkle mark, the #1-task highlight, the ask
- * button. Course cards, deadlines, points and the week strip stay
- * front and center: this is classes, not a chat app.
+ * button, the student's name in the greeting. Course cards,
+ * deadlines, points and the week strip stay front and center: this
+ * is classes, not a chat app. Every page shares the slim app bar and
+ * the fixed bottom nav (Today / Ask / Sample).
  * All pages share this file via <link> in main.py's page() helper.
  */
 
@@ -38,7 +41,7 @@ body {
   color: var(--text);
   max-width: 680px;
   margin: 0 auto;
-  padding: 0 16px 64px;
+  padding: 0 16px 112px;  /* room for the fixed bottom nav + safe area */
   line-height: 1.55;
 }
 
@@ -212,6 +215,49 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   box-shadow: 0 1px 4px rgba(60, 64, 67, 0.25);
   white-space: nowrap;
 }
+
+/* ---- personalized greeting (v9) ---- */
+.greeting { margin: 10px 0 2px; }
+.greeting h1 { margin: 0; }
+.greeting-sub { color: var(--muted); font-size: 16px; margin: 2px 0 0; }
+
+/* ---- bottom nav (v9: every page feels like one app) ---- */
+.bottom-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 9000;
+  display: flex; justify-content: center; gap: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+}
+.bottom-nav-link {
+  flex: 1; max-width: 160px;
+  display: flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 11px 8px; border-radius: 999px;
+  color: var(--muted); font-size: 15px; font-weight: 600;
+}
+.bottom-nav-link:hover { text-decoration: none; color: var(--text); }
+.bottom-nav-link.active { background: var(--grad); color: #fff; }
+
+/* ---- empty + error states (v9: no blank pages) ---- */
+.empty-state, .state-card {
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 26px 20px; margin: 16px 0;
+  box-shadow: var(--shadow); text-align: center;
+}
+.empty-state h2, .state-card h2 { margin: 0 0 6px; }
+.empty-state p, .state-card p { color: var(--muted); margin: 4px 0; }
+.empty-icon { font-size: 28px; line-height: 1; margin-bottom: 8px; }
+
+/* ---- suggestion chips on /ask (v9) ---- */
+.suggest-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+.suggest-chip {
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 10px 15px; font-size: 14px; font-weight: 500;
+  box-shadow: none; min-height: 44px;
+}
+.suggest-chip:hover { border-color: var(--grad-blue); filter: none; }
 
 /* ---- chat (/ask) ---- */
 .chat { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; }

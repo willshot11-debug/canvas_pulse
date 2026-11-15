@@ -2,9 +2,13 @@
 
 Tables:
   users(id, email UNIQUE, token_enc BLOB, briefing_time TEXT, window_days INT,
-        created_at TEXT)
+        created_at TEXT, name TEXT)
   briefings(id, user_id, run_date TEXT, text TEXT, items_json TEXT, created_at TEXT)
   done_items(id, user_id, item_key TEXT, done_at TEXT) — per-user check-offs
+
+The name is the student's Canvas display name (from users/self at
+sign-in) — used only to greet them by first name on their briefing.
+It is never sent to the AI provider (see agent-rules.md).
 
 One row per user; one briefing row per user per day. No Canvas data is
 stored except the day's briefing output — the token is the only credential,
@@ -94,6 +98,7 @@ _MIGRATIONS = [
     "ALTER TABLE users ADD COLUMN token_expires_at TEXT",
     "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'",
     "ALTER TABLE users ADD COLUMN plan_started_at TEXT",
+    "ALTER TABLE users ADD COLUMN name TEXT",
 ]
 
 
@@ -143,6 +148,19 @@ def update_tokens(user_id, token_enc, refresh_token_enc=None,
         "UPDATE users SET token_enc=?, refresh_token_enc=?,"
         " token_expires_at=? WHERE id=?",
         (token_enc, refresh_token_enc, token_expires_at, user_id))
+    conn.commit()
+    conn.close()
+
+
+def set_name(user_id, name):
+    """Store the student's Canvas display name (full name). Only set
+    when a real name is given — never overwrites with a placeholder
+    like 'Canvas user'. First name is derived at render time."""
+    if not name or not str(name).strip() or str(name).strip() == "Canvas user":
+        return
+    conn = connect()
+    conn.execute("UPDATE users SET name=? WHERE id=?",
+                 (str(name).strip(), user_id))
     conn.commit()
     conn.close()
 

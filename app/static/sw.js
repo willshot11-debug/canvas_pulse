@@ -17,7 +17,7 @@
  so
  * the server sends `Service-Worker-Allowed: /` with it (see main.py).
  */
-const CACHE = 'canvas-pulse-v2';
+const CACHE = 'canvas-pulse-v3';
 const SHELL = [
   '/',
  '/demo',

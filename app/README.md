@@ -222,7 +222,7 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
 5. PWA / native app only after retention proves out — the web app IS the
    validation vehicle.
 
-## The look (v8 redesign — Gemini-style, light, academic, phone-first)
+## The look (v9 — personalization + complete-app polish, on v8's Gemini-style light academic base)
 
 Design system in `app/static/app.css`: light airy background (#F8F9FA),
 white cards, 20–24px radii, Gemini's blue → violet → pink gradient
@@ -236,6 +236,22 @@ strip with deadline dots and point totals, per-course pastel color
 chips, and check-off cards (`POST /done` toggles `db.done_items` — never rebuilds
 the briefing or calls Canvas) — the soonest undone card gets a
 gradient ring and a "✦ #1 — do this first" badge. `/ask` is chat-style bubbles.
+
+v9 makes it feel like a finished, personal app. The student's Canvas
+display name is stored at sign-in (`users.name`, added by migration —
+existing rows get NULL, never a placeholder) and the briefing greets
+them by first name with a time-aware line: "Good morning, Will —
+let's get started" / "Good afternoon, Will — here's your day" /
+"Good evening, Will — let's wrap up the day"; no name on file falls
+back to a neutral "Hi there". The demo page greets the sample
+student the same way. Every page shares the slim app bar plus a
+fixed bottom tab bar (Today / Ask / Sample, 44px touch targets,
+safe-area padding) so the app feels like one place, not loose pages.
+Real empty states: no deadlines in the window → "You're all clear";
+everything checked off → "All done — nice work". `/ask` has tap-to-fill
+suggestion chips, and the token/Canvas error pages are styled state
+cards instead of bare text. Nothing about the engine, token vault,
+security, or freemium gates changed in v9.
 Animations are all self-hosted in `app/static/`: Lottie player
 (`lottie.min.js`, lottie-web 5.12.2) + three free LottieFiles JSONs
 (`animations/sunrise.json` on the hero, `animations/check.json` when

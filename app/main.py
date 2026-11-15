@@ -194,6 +194,52 @@ APP_CSS_LINK = '<link rel="stylesheet" href="/static/app.css">'
 APP_BAR = ('<header class="app-bar"><span class="sparkle">✦</span>'
            '<span class="app-bar-name">Canvas Pulse</span></header>')
 
+# ---- personalized greeting + bottom nav (v9: "a complete app") ----
+_NAV_TABS = [("today", "Today", "/briefing"),
+             ("ask", "Ask", "/ask"),
+             ("sample", "Sample", "/demo")]
+
+
+def _bottom_nav(active=None):
+    """Fixed bottom tab bar on every page — Today / Ask / Sample.
+    Only links to pages that exist; no invented routes."""
+    links = []
+    for key, label, href in _NAV_TABS:
+        cls = "bottom-nav-link active" if key == active else "bottom-nav-link"
+        links.append(f"<a class='{cls}' href='{href}'>{label}</a>")
+    return ("<nav class='bottom-nav' aria-label='Main'>"
+            + "".join(links) + "</nav>")
+
+
+def _first_name(user):
+    """First name from the stored Canvas display name, or None."""
+    name = (user or {}).get("name") or ""
+    return name.strip().split()[0] if name.strip() else None
+
+
+def _greeting_parts(now):
+    """Time-aware greeting from the student's local time."""
+    h = now.hour
+    if h < 12:
+        return "Good morning", "Let's get started"
+    if h < 17:
+        return "Good afternoon", "Here's your day"
+    return "Good evening", "Let's wrap up the day"
+
+
+def _greeting_html(first_name, now):
+    """'Good morning, Will — let's get started', with the name in the
+    Gemini gradient. No name on file -> a neutral 'Hi there'; never a
+    blank, 'null', or a raw email/username."""
+    sal, sub = _greeting_parts(now)
+    if first_name:
+        head = (f"{sal}, <span class='grad'>"
+                f"{html_lib.escape(first_name)}</span>")
+    else:
+        head = "Hi there"
+    return (f"<div class='greeting'><h1>{head}</h1>"
+            f"<p class='greeting-sub'>{sub}</p></div>")
+
 SIGNUP_HTML = f"""<!doctype html><html><head><meta name="viewport"
 content="width=device-width,initial-scale=1"><title>Canvas Pulse</title>
 {PWA_HEAD}{APP_CSS_LINK}</head><body>
@@ -244,14 +290,15 @@ it anytime.</p>
 <div id="loading-overlay" hidden><div id="loading-anim"></div><p>Building your morning report…</p></div>
 <script src="/static/lottie.min.js"></script>
 <script src="/static/animations.js"></script>
+{_bottom_nav()}
 </body></html>"""
 
 
-def page(title, body):
+def page(title, body, active=None):
     return (f"<!doctype html><html><head><meta name='viewport' "
             f"content='width=device-width,initial-scale=1'><title>{title}"
             f"</title>{PWA_HEAD}{APP_CSS_LINK}</head><body>{APP_BAR}"
-            f"{body}</body></html>")
+            f"{body}{_bottom_nav(active)}</body></html>")
 
 
 @app.get("/")
@@ -268,14 +315,15 @@ def demo():
     plan = engine.plan_day(items, DEMO_NOW)
     text, push = engine.format_morning_report(
         items, [], [], DEMO_EVENTS, DEMO_GUIDES, plan, DEMO_NOW, 10)
-    body = ("<h1>Sample morning report</h1><p class='note'>Built from sample "
+    body = (_greeting_html("Will", DEMO_NOW)
+            + "<p class='note'>Built from sample "
             "Fall 2026 deadlines, classes, and slides — yours will be built "
             "from your Canvas.</p>"
             f"<pre>{html_lib.escape(text)}</pre>"
             f"<p class='note'>Push line: {html_lib.escape(push)}</p>"
             "<p><a href='/ask'>Try asking about this sample week →</a></p>"
             "<p><a href='/'>← Get your own report</a></p>")
-    return page("Canvas Pulse — sample", body)
+    return page("Canvas Pulse — sample", body, active="sample")
 
 
 @app.get("/privacy", response_class=HTMLResponse)
@@ -459,6 +507,7 @@ def sso_finish_post(key: str = Form(...), email: str = Form(...),
         briefing_time=briefing_time,
         refresh_token_enc=pending["refresh_enc"],
         token_expires_at=pending["expires_at"])
+    db.set_name(user_id, pending["name"])
     resp = RedirectResponse("/briefing", status_code=303)
     sessions.set_session_cookie(resp, sessions.create_session(user_id))
     return resp
@@ -490,13 +539,15 @@ def signup(request: Request, email: str = Form(...), token: str = Form(...),
     if not ok:
         return HTMLResponse(
             page("Canvas Pulse — token problem",
-                 f"<h1>That token didn't work</h1><p>{html_lib.escape(who)}</p>"
+                 f"<div class='state-card'><h1>That token didn't work</h1>"
+                 f"<p>{html_lib.escape(who)}</p>"
                  "<p>Check the token (Canvas &gt; Account &gt; Settings &gt; "
                  "Approved Integrations) and try again.</p>"
-                 "<p><a href='/'>← Back</a></p>"),
+                 "<p><a href='/'>← Back</a></p></div>"),
             status_code=400)
     token_enc = crypto.encrypt_token(FERNET, token.strip())
     user_id = db.create_or_update_user(email, token_enc, briefing_time)
+    db.set_name(user_id, who)
     resp = RedirectResponse("/briefing", status_code=303)
     sessions.set_session_cookie(resp, sessions.create_session(user_id))
     return resp
@@ -710,31 +761,43 @@ def briefing(request: Request):
             text = _build_and_store(user_id, user, today)
         except ValueError as exc:
             return HTMLResponse(page("Token problem",
-                f"<h1>{html_lib.escape(str(exc))}</h1>"
+                f"<div class='state-card'><h1>{html_lib.escape(str(exc))}</h1>"
                 "<p>Re-enter your token or sign in again to resume.</p>"
-                "<p><a href='/'>← Sign up again</a></p>"), status_code=400)
+                "<p><a href='/'>← Sign up again</a></p></div>"), status_code=400)
         except requests.HTTPError as exc:
             return HTMLResponse(page("Canvas error",
-                f"<h1>Canvas didn't answer</h1>"
+                "<div class='state-card'><h1>Canvas didn't answer</h1>"
                 f"<p>{html_lib.escape(str(exc))}</p>"
-                "<p>Try again in a bit — nothing was saved.</p>"),
+                "<p>Try again in a bit — nothing was saved.</p></div>"),
                 status_code=502)
         if text is None:
             return HTMLResponse(page("Canvas error",
-                "<h1>Canvas didn't answer</h1>"
-                "<p>Try again in a bit — nothing was saved.</p>"),
+                "<div class='state-card'><h1>Canvas didn't answer</h1>"
+                "<p>Try again in a bit — nothing was saved.</p></div>"),
                 status_code=502)
         saved = db.get_briefing(user_id, today)
     items = _parse_items(saved)
     now = datetime.now(LOCAL_TZ)
     done_keys = db.list_done_keys(user_id)
     curated = db.get_curated(user_id, today)
-    body = (f"<h1>Good morning</h1>"
-            f"<p class='note'>{html_lib.escape(user['email'])}</p>")
+    body = _greeting_html(_first_name(user), now)
+    body += f"<p class='note'>{html_lib.escape(user['email'])}</p>"
     body += _streak_html(user_id, today)
     body += _stat_chips_html(items, done_keys, now)
     body += "<div class='section-label'>This week</div>"
     body += _week_strip_html(items, done_keys, today, now)
+    if not items:
+        body += ("<div class='empty-state'>"
+                 "<div class='empty-icon'><span class='grad'>✦</span></div>"
+                 "<h2>You're all clear</h2>"
+                 "<p>Nothing due in the next 10 days. Enjoy the breather — "
+                 "your next briefing lands tomorrow morning.</p></div>")
+    elif not _remaining(items, done_keys):
+        body += ("<div class='empty-state'>"
+                 "<div class='empty-icon'>✓</div>"
+                 "<h2>All done — nice work</h2>"
+                 "<p>Everything due is checked off. Tomorrow's briefing "
+                 "will pick up anything new.</p></div>")
     if items:
         body += ("<div class='section-label'>Up next — tap the box "
                  "when it's done</div>")
@@ -773,7 +836,7 @@ def briefing(request: Request):
                  "document.body.appendChild(p);"
                  "(function(el){setTimeout(function(){el.remove();},4200);})(p);"
                  "}})();</script>")
-    return page("Canvas Pulse — your morning report", body)
+    return page("Canvas Pulse — your morning report", body, active="today")
 
 
 @app.get("/briefing/{user_id}")
@@ -980,18 +1043,27 @@ def ask_page(request: Request):
         intro = ("<p class='note'>You're not signed in, so this answers "
                  "from sample Fall 2026 data. <a href='/'>Sign in</a> to "
                  "ask about your own week.</p>")
+    chips = "".join(
+        "<button type='button' class='suggest-chip' "
+        "onclick=\"var q=document.querySelector('.composer input');"
+        "q.value=this.textContent;q.focus();\">"
+        f"{html_lib.escape(s)}</button>"
+        for s in ("What should I do first today?",
+                  "What's due this week?",
+                  "When is my next deadline?"))
     body = ("<h1>Ask about your week</h1>" + intro +
             "<div class='chat'>"
             "<div class='bubble ai'>Ask me anything about your week — "
             "what's due, what to do first, when something is due. "
             "I only answer from your Canvas and syllabus.</div>"
             "</div>"
+            f"<div class='suggest-chips'>{chips}</div>"
             "<form method='post' action='/ask' class='composer'>"
             "<input name='question' required maxlength='500' "
             "placeholder='e.g. What should I do first today?'>"
             "<button type='submit'>Ask</button></form>"
             "<p><a href='/briefing'>← Back to your morning report</a></p>")
-    return page("Canvas Pulse — ask", body)
+    return page("Canvas Pulse — ask", body, active="ask")
 
 
 @app.post("/ask", response_class=HTMLResponse)
@@ -1036,7 +1108,7 @@ def ask_post(request: Request, question: str = Form(...)):
             "placeholder='Ask another…'>"
             "<button type='submit'>Ask</button></form>"
             "<p><a href='/briefing'>← Back to your morning report</a></p>")
-    return page("Canvas Pulse — ask", body)
+    return page("Canvas Pulse — ask", body, active="ask")
 
 
 @app.post("/run-daily")
