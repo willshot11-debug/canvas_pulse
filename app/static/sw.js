@@ -10,8 +10,9 @@
  * - Everything else (auth flows, POSTs, /login, /oauth/*): network
  *   only, never cached.
  * - Push: shows a notification from the push payload; tapping it
- *   opens (or focuses) /briefing. Push subscription + server-side
- *   sending is a later step — this handler only displays what arrives.
+ *   opens (or focuses) /briefing. Subscription + server-side
+ *   sending live in push.py (v10); this handler only displays
+ *   what arrives.
  *
  * NOTE: this worker is registered from /static/sw.js with scope '/',
  so
@@ -97,6 +98,7 @@ self.addEventListener('push', (event) => {
     body: body,
     icon: '/static/icon-192.png',
     badge: '/static/icon-192.png',
+    tag: 'canvas-pulse-morning', // each morning replaces yesterday's
     data: { url: '/briefing' },
   }));
 });

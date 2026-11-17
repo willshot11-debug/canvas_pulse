@@ -64,10 +64,15 @@ version) — and the report assembled around it is still per-user.
 No App Store needed: Canvas Pulse is installable as a web app.
 `static/manifest.webmanifest` + `static/sw.js` make it a PWA — "Add
 to Home Screen" gives an icon, fullscreen standalone mode, and the
-morning push notification (the worker displays what arrives; push
-subscription + server-side sending is the follow-up). The service
-worker caches `/demo` and `/static/*` and is network-first for `/`,
-`/briefing`, and `/ask` — `/` must always ask the server first,
+morning push notification. Push delivery is wired end to end (v10):
+`push.py` holds the VAPID keys and sends the engine's one-line push
+after the daily run, `POST /push/subscribe` stores the browser's
+subscription, and the briefing page has a quiet opt-in card
+(`static/push.js`) that only appears when the browser supports push
+and the server has keys. No keys configured → push is simply off and
+the briefing is unaffected. The service worker caches `/demo` and
+`/static/*` and is network-first for `/`, `/briefing`, and `/ask` — `/`
+must always ask the server first,
 because it redirects signed-in users to `/briefing` and the worker
 can't see the session cookie. Icons are Pillow-generated PNGs
 (`static/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`).
@@ -158,7 +163,11 @@ it before signing in.
   Gemini for open planning questions, true-list fallback.
 - `main.py` — FastAPI app: signup (SSO + token), `/login`,
   `/oauth/callback`, morning-report page, `/ask`, daily runner,
-  logout, token revoke.
+  logout, token revoke, push subscribe/unsubscribe.
+- `push.py` — web push (VAPID): key loading, per-user subscription
+  sending after the daily run, dead-subscription pruning (404/410),
+  `python -m push` generates a keypair. Fail-soft: push never
+  breaks a briefing.
 - `crypto.py` — Fernet token vault (encrypted at rest, never logged).
 - `db.py` — SQLite: users (+ OAuth refresh tokens) + daily briefings
   + sessions + curated plans + cached summaries.
@@ -214,8 +223,11 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
 
 1. You generate your token + run the live report; 5 classmates try signup.
    In parallel: email SDSU IT for the developer key (the SSO unlock).
-2. Push delivery (web push, VAPID keys) — the push line is already built
-   by the engine; v2 wires it to real delivery.
+2. Push delivery (web push, VAPID keys) — DONE in v10. Deploy-time
+   setup only: generate a keypair with `.venv/bin/python -m push` and
+   set `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` (your
+   contact email) as environment variables. Without them push stays
+   off; the button stays hidden and nothing breaks.
 3. Per-user briefing times in the runner (currently one daily run).
 4. v2 slide summaries with a real LLM + shared course cache (only if Gate 1
    retention passes).
@@ -263,3 +275,19 @@ when the last item due today is checked off. No CDN, no CSP change —
 everything is same-origin. The service worker cache is
 `canvas-pulse-v2` (bumped from v1 so installed PWAs drop the old
 dark stylesheet).
+
+## The look (v10 — morning push, on v9's base)
+
+The briefing page has a "Morning notifications" card with one
+toggle (`static/push.js`). It stays hidden unless the browser
+supports push *and* the server has VAPID keys, so nothing changes
+for anyone who never opts in. Turning it on subscribes the browser
+(`POST /push/subscribe`); the daily runner then sends the engine's
+one-line push after each user's briefing is built, and tapping the
+notification opens `/briefing`. Each morning's notification
+replaces the last (`tag: canvas-pulse-morning`). Turning it off
+unsubscribes in the browser and deletes the server-side row; a
+404/410 from the push service prunes dead subscriptions
+automatically. Revoking Canvas access deletes push subscriptions
+too. Nothing about the engine, token vault, security, or freemium
+gates changed in v10.

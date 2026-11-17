@@ -91,6 +91,15 @@ CREATE TABLE IF NOT EXISTS done_items (
   UNIQUE(user_id, item_key)
 );
 CREATE INDEX IF NOT EXISTS idx_done_user ON done_items(user_id);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id);
 """
 
 _MIGRATIONS = [
@@ -220,6 +229,58 @@ def delete_user_token(user_id):
     conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
     conn.execute("DELETE FROM curated WHERE user_id=?", (user_id,))
     conn.execute("DELETE FROM done_items WHERE user_id=?", (user_id,))
+    conn.execute("DELETE FROM push_subscriptions WHERE user_id=?",
+                 (user_id,))
+    conn.commit()
+    conn.close()
+
+
+# --- push subscriptions (v10: morning notification delivery) --------
+
+def save_subscription(user_id, endpoint, p256dh, auth):
+    """Store (or refresh) one browser push subscription. One row per
+    endpoint: re-subscribing from the same browser updates the keys
+    instead of duplicating the row."""
+    conn = connect()
+    now = datetime.now(LOCAL_TZ).isoformat()
+    conn.execute(
+        "INSERT INTO push_subscriptions (user_id, endpoint, p256dh,"
+        " auth, created_at) VALUES (?, ?, ?, ?, ?)"
+        " ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,"
+        " p256dh=excluded.p256dh, auth=excluded.auth,"
+        " created_at=excluded.created_at",
+        (user_id, endpoint, p256dh, auth, now))
+    conn.commit()
+    conn.close()
+
+
+def list_subscriptions(user_id):
+    """All push subscriptions for one user (usually one — their
+    phone and/or laptop)."""
+    conn = connect()
+    rows = conn.execute(
+        "SELECT * FROM push_subscriptions WHERE user_id=?",
+        (user_id,)).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def delete_subscription(user_id, endpoint):
+    """Remove one subscription (user turned notifications off)."""
+    conn = connect()
+    conn.execute(
+        "DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?",
+        (user_id, endpoint))
+    conn.commit()
+    conn.close()
+
+
+def delete_subscription_by_endpoint(endpoint):
+    """Prune a dead subscription (push service answered 404/410).
+    Endpoint is globally unique, so no user check is needed."""
+    conn = connect()
+    conn.execute(
+        "DELETE FROM push_subscriptions WHERE endpoint=?", (endpoint,))
     conn.commit()
     conn.close()
 

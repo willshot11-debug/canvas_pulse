@@ -16,6 +16,9 @@ Routes:
   GET  /demo              the briefing format on sample data — no token needed
   POST /run-daily         cron builds + stores every user's briefing
                           (AI curation runs inside the build)
+  GET  /vapid-public-key  the VAPID public key (503 when push is off)
+  POST /push/subscribe    store this browser's push subscription
+  POST /push/unsubscribe  forget this browser's push subscription
   POST /users/{id}/revoke delete the stored token (user re-enters to resume)
   GET  /static/*          PWA files (manifest, icons, service worker)
 
@@ -53,6 +56,7 @@ import curate
 import sessions
 import features
 import premium
+import push
 import security
 from briefing import DEMO_ITEMS, DEMO_NOW  # noqa: E402 — demo data only
 
@@ -346,6 +350,11 @@ def privacy():
         "kept separate from the data, so even if someone got the "
         "database file, they couldn't read your access.</li>"
         "<li>Your morning reports, so you can re-open today's.</li>"
+        "<li>If you turn on morning notifications, your browser's "
+        "push subscription (its delivery address + encryption keys) "
+        "— no deadline data. The notification itself is encrypted "
+        "between our server and your browser, so the delivery service "
+        "can't read it.</li>"
         "</ul>"
         "<h2>What we never store</h2>"
         "<ul>"
@@ -370,8 +379,9 @@ def privacy():
         "only the founder can open.</p>"
         "<h2>Take it all back, anytime</h2>"
         "<p>One tap on your briefing page — <b>Revoke my Canvas "
-        "access</b> — deletes your token, ends all your sessions, and "
-        "removes your reports. Your Canvas account is untouched; "
+        "access</b> — deletes your token, ends all your sessions, "
+        "removes your reports, and deletes your push subscriptions. "
+        "Your Canvas account is untouched; "
         "revoking here only cuts this app's access.</p>"
         "<h2>How the app defends itself</h2>"
         "<p>Sign-ins and AI questions are rate-limited, the daily "
@@ -758,7 +768,8 @@ def briefing(request: Request):
         text = saved["text"]
     else:
         try:
-            text = _build_and_store(user_id, user, today)
+            result = _build_and_store(user_id, user, today)
+            text = result["text"] if result else None
         except ValueError as exc:
             return HTMLResponse(page("Token problem",
                 f"<div class='state-card'><h1>{html_lib.escape(str(exc))}</h1>"
@@ -786,6 +797,14 @@ def briefing(request: Request):
     body += _stat_chips_html(items, done_keys, now)
     body += "<div class='section-label'>This week</div>"
     body += _week_strip_html(items, done_keys, today, now)
+    # Morning notifications (v10): hidden until push.js confirms this
+    # browser supports push and the server has VAPID keys. The card
+    # is one quiet opt-in — the briefing works fine without it.
+    body += ("<div class='card' id='push-card' hidden>"
+             "<h2>Morning notifications</h2>"
+             "<p class='note' id='push-status'>Checking…</p>"
+             "<button type='button' id='push-toggle' class='ghost'>"
+             "Turn on morning notifications</button></div>")
     if not items:
         body += ("<div class='empty-state'>"
                  "<div class='empty-icon'><span class='grad'>✦</span></div>"
@@ -822,7 +841,8 @@ def briefing(request: Request):
              " <a href='/privacy'>How your information is protected</a>"
              "</div>"
              "<script src='/static/lottie.min.js'></script>"
-             "<script src='/static/animations.js'></script>")
+             "<script src='/static/animations.js'></script>"
+             "<script src='/static/push.js'></script>")
     if request.query_params.get("celebrate") == "1":
         body += ("<script>(function(){var colors=['#4796e3','#9177c7',"
                  "'#d96570','#8ab4f8','#c9a7eb','#f4a7b9'];"
@@ -929,7 +949,8 @@ def _with_fresh_token(user_id, user, fn):
 
 def _build_and_store(user_id, user, today):
     """Build the morning report for one user, then curate the plan.
-    Returns the text, or None when Canvas doesn't answer."""
+    Returns the engine result dict (text, push line, items), or None
+    when Canvas doesn't answer."""
     try:
         result = _with_fresh_token(
             user_id, user,
@@ -946,7 +967,7 @@ def _build_and_store(user_id, user, today):
         curate.curate_morning_report(user_id, result, today)
     except Exception:
         pass
-    return result["text"]
+    return result
 
 
 @app.post("/users/{user_id}/revoke")
@@ -1111,6 +1132,64 @@ def ask_post(request: Request, question: str = Form(...)):
     return page("Canvas Pulse — ask", body, active="ask")
 
 
+@app.get("/vapid-public-key")
+def vapid_public_key():
+    """The VAPID public key the browser needs to subscribe. 503 when
+    push is not configured — the subscribe button stays hidden and
+    nothing about the briefing changes."""
+    if not push.vapid_configured():
+        return JSONResponse({"error": "push-not-configured"},
+                            status_code=503)
+    return JSONResponse({"public_key": push.public_key()})
+
+
+@app.post("/push/subscribe")
+async def push_subscribe(request: Request):
+    """Store this browser's push subscription for the signed-in user.
+    Session owner only; rate-limited. The subscription is the
+    browser's endpoint + encryption keys — no deadline data."""
+    uid = sessions.get_user_id(request)
+    if not uid:
+        return JSONResponse({"error": "not-signed-in"}, status_code=401)
+    if security.rate_limited(request, "push"):
+        return JSONResponse({"error": "rate-limited"}, status_code=429)
+    try:
+        data = await request.json()
+        endpoint = data.get("endpoint", "")
+        keys = data.get("keys", {}) or {}
+        p256dh = keys.get("p256dh", "")
+        auth = keys.get("auth", "")
+    except Exception:  # noqa: BLE001 — malformed JSON is a 400
+        return JSONResponse({"error": "bad-subscription"}, status_code=400)
+    if (not isinstance(endpoint, str) or
+            not endpoint.startswith("https://") or
+            not isinstance(p256dh, str) or not p256dh or
+            not isinstance(auth, str) or not auth):
+        return JSONResponse({"error": "bad-subscription"}, status_code=400)
+    db.save_subscription(uid, endpoint, p256dh, auth)
+    return JSONResponse({"ok": True})
+
+
+@app.post("/push/unsubscribe")
+async def push_unsubscribe(request: Request):
+    """Forget this browser's push subscription. Session owner only;
+    rate-limited. The browser also unsubscribes itself (see
+    push.js) — either side alone stops the notifications."""
+    uid = sessions.get_user_id(request)
+    if not uid:
+        return JSONResponse({"error": "not-signed-in"}, status_code=401)
+    if security.rate_limited(request, "push"):
+        return JSONResponse({"error": "rate-limited"}, status_code=429)
+    try:
+        data = await request.json()
+        endpoint = data.get("endpoint", "")
+    except Exception:  # noqa: BLE001 — malformed JSON is a 400
+        return JSONResponse({"error": "bad-request"}, status_code=400)
+    if isinstance(endpoint, str) and endpoint:
+        db.delete_subscription(uid, endpoint)
+    return JSONResponse({"ok": True})
+
+
 @app.post("/run-daily")
 def run_daily(request: Request):
     """Cron entry point: build + store today's briefing for every user.
@@ -1128,12 +1207,15 @@ def run_daily(request: Request):
             results.append({"user": user["email"], "status": "already-built"})
             continue
         try:
-            text = _build_and_store(user["id"], user, today)
-            if text is None:
+            result = _build_and_store(user["id"], user, today)
+            if result is None:
                 raise RuntimeError("Canvas did not answer")
-            # Push line for v2 delivery lives in the stored briefing text;
-            # the runner reports the #1 line back for the log.
-            results.append({"user": user["email"], "status": "built"})
+            # Morning push (v10): one line per user, best effort. A
+            # push failure never fails the build — the briefing is
+            # already stored, and the report says what happened.
+            pushed = push.send_morning_push(user["id"], result["push"])
+            results.append({"user": user["email"], "status": "built",
+                            "push": pushed})
         except Exception as exc:  # noqa: BLE001 — per-user failure must not
             results.append({"user": user["email"], "status": "failed",
                             "error": str(exc)})
