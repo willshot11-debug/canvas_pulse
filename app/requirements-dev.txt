@@ -1,0 +1,8 @@
+# Test-only dependencies. NOT installed by requirements.txt, so the
+# deployed app stays lean. Install with:
+#   .venv/bin/pip install -r requirements-dev.txt
+# Run with:
+#   .venv/bin/python -m pytest tests/ -v
+-r requirements.txt
+pytest==9.2.0
+httpx==0.28.1

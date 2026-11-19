@@ -172,6 +172,27 @@ it before signing in.
 - `db.py` — SQLite: users (+ OAuth refresh tokens) + daily briefings
   + sessions + curated plans + cached summaries.
 - `requirements.txt`, `.venv/` — the app's virtualenv (already installed).
+- `tests/` — pytest suite (v11): engine rules, db, push, ask, routes.
+  Test-only deps in `requirements-dev.txt` (pytest + httpx); the suite
+  runs offline against throwaway SQLite files — no Canvas calls, no
+  real tokens, no network. Run: `.venv/bin/python -m pytest tests/ -v`
+
+## Tests
+
+```bash
+cd ~/workspace/founder/canvas-pulse/app
+.venv/bin/pip install -r requirements-dev.txt   # once
+.venv/bin/python -m pytest tests/ -v
+```
+
+60 tests (v11): the briefing rules from `agent-rules.md` (#1 = earliest
+due / most points, syllabus dates labeled "from your syllabus —
+confirm", exam sitting times never guessed, graded work always
+declined), db round-trips and revoke, push pruning (410) vs keep
+(other errors), and the route gates (sign-in required, cron secret,
+security headers). The suite found and fixed one real bug: briefing
+flags were silently dropped on a clear day (no items due) — they now
+render under "Flags:" even then.
 
 ## Run it locally
 

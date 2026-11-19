@@ -371,6 +371,14 @@ def format_briefing(items, syllabus_items, flags, now, window_days):
     lines = [header, ""]
     if not items and not syllabus_items:
         lines.append(f"Nothing due in the next {window_days} days. You're clear.")
+        if flags:
+            # A flag is never dropped just because nothing is due: an
+            # exam with no sitting time anywhere is exactly the thing
+            # the student must hear about on a clear day.
+            lines.append("")
+            lines.append("Flags:")
+            for fl in flags:
+                lines.append(f"  ! {fl}")
         text = "\n".join(lines)
         return {"text": text, "push": "Canvas Pulse: nothing due — you're clear.",
                 "items": [], "syllabus_items": [], "flags": flags}
