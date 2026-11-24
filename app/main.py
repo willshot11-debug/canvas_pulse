@@ -14,8 +14,12 @@ Routes:
   GET  /ask  POST /ask    ask about your week, from your own Canvas data
   POST /logout            sign out (deletes the session)
   GET  /demo              the briefing format on sample data — no token needed
-  POST /run-daily         cron builds + stores every user's briefing
-                          (AI curation runs inside the build)
+  POST /run-daily         cron builds + stores each user's briefing
+                          at THEIR chosen briefing time (?at=HH:MM
+                          overrides the run time; a missed slot is
+                          caught up on the next run)
+  GET  /settings  POST /settings
+                          signed-in user changes their briefing time
   GET  /vapid-public-key  the VAPID public key (503 when push is off)
   POST /push/subscribe    store this browser's push subscription
   POST /push/unsubscribe  forget this browser's push subscription
@@ -833,6 +837,7 @@ def briefing(request: Request):
              "never guesses a date.</p>"
              "<p><a href='/ask'>Ask about your week →</a></p>"
              "<div class='footer-actions'>"
+             "<a href='/settings'>Settings</a> "
              "<form method='post' action='/logout'>"
              "<button type='submit' class='ghost'>Log out</button></form>"
              "<form method='post' action='/users/"
@@ -984,6 +989,64 @@ def revoke(user_id: int, request: Request):
     resp = RedirectResponse("/", status_code=303)
     sessions.clear_session_cookie(resp)
     return resp
+
+
+def _briefing_time_options(current):
+    """The four signup briefing times, with the user's current one
+    selected. Same options as signup so a time is always one the
+    runner understands."""
+    options = []
+    for value, label in (("07:00", "7:00 AM"), ("08:00", "8:00 AM"),
+                         ("08:30", "8:30 AM"), ("09:00", "9:00 AM")):
+        sel = " selected" if value == current else ""
+        options.append(f"<option value='{value}'{sel}>{label}</option>")
+    return "".join(options)
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request):
+    """Change your morning briefing time (v12). Signed-in only; the
+    runner builds + pushes at the time shown here."""
+    user_id = sessions.get_user_id(request)
+    if not user_id:
+        return RedirectResponse("/", status_code=303)
+    user = db.get_user(user_id)
+    if not user:
+        resp = RedirectResponse("/", status_code=303)
+        sessions.clear_session_cookie(resp)
+        return resp
+    body = ("<h1>Settings</h1>"
+            "<p>Your morning report is built and sent at your briefing "
+            "time. Change it here — tomorrow's report uses the new time."
+            "</p>"
+            "<form method='post' action='/settings'>"
+            "<label>Briefing time</label>"
+            "<select name='briefing_time'>"
+            f"{_briefing_time_options(user['briefing_time'])}"
+            "</select>"
+            "<button type='submit'>Save briefing time</button>"
+            "</form>"
+            "<p><a href='/briefing'>← Back to your report</a></p>")
+    return page("Canvas Pulse — settings", body)
+
+
+@app.post("/settings")
+def settings_save(request: Request, briefing_time: str = Form("08:30")):
+    user_id = sessions.get_user_id(request)
+    if not user_id:
+        return RedirectResponse("/", status_code=303)
+    if security.rate_limited(request, "settings"):
+        return HTMLResponse(page("Slow down",
+            "<h1>Too many changes from this connection</h1>"
+            "<p>Try again in a bit.</p>"), status_code=429)
+    if not security.valid_briefing_time(briefing_time):
+        return HTMLResponse(
+            page("Canvas Pulse — check your briefing time",
+                 "<h1>That briefing time isn't one of the options</h1>"
+                 "<p><a href='/settings'>← Back to settings</a></p>"),
+            status_code=400)
+    db.set_briefing_time(user_id, briefing_time)
+    return RedirectResponse("/briefing", status_code=303)
 
 
 @app.post("/logout")
@@ -1190,9 +1253,40 @@ async def push_unsubscribe(request: Request):
     return JSONResponse({"ok": True})
 
 
+def _due_for_run(user, run_time):
+    """True when this user's briefing is due at the run time (v12).
+
+    A user is due once their chosen briefing_time has arrived —
+    "HH:MM" strings compare correctly zero-padded. A user whose
+    time hasn't come yet is skipped ("not-yet"); a user whose time
+    passed without a build is still due, so a missed hourly cron
+    tick is caught up on the next one instead of losing the day.
+    """
+    return user.get("briefing_time", "08:30") <= run_time
+
+
+def _parse_run_time(value):
+    """Parse an ?at=HH:MM run time, or None when it's not one."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.strptime(value, "%H:%M")
+    except ValueError:
+        return None
+    return parsed.strftime("%H:%M")
+
+
 @app.post("/run-daily")
-def run_daily(request: Request):
-    """Cron entry point: build + store today's briefing for every user.
+def run_daily(request: Request, at: str = ""):
+    """Cron entry point: build + store today's briefing for every user
+    whose briefing time has arrived (v12 — per-user times).
+
+    The cron should fire hourly through the morning (7:00–9:30 AM PT
+    covers all four signup times). `?at=HH:MM` overrides the run
+    time for testing or a manual run; without it, now is used.
+    Users whose time hasn't come yet are reported "not-yet" and get
+    nothing — no early build, no early push. A user whose time
+    passed without a build is caught up on the next run.
 
     Guarded by CRON_SECRET (header X-Cron-Secret). Without a secret
     set (local dev only), localhost calls are allowed and anything
@@ -1200,9 +1294,20 @@ def run_daily(request: Request):
     """
     if not security.cron_authorized(request):
         return JSONResponse({"error": "unauthorized"}, status_code=401)
+    run_time = _parse_run_time(at)
+    if at and run_time is None:
+        return JSONResponse({"error": "bad-run-time",
+                             "hint": "?at=HH:MM, e.g. ?at=08:30"},
+                            status_code=400)
+    if run_time is None:
+        run_time = datetime.now(LOCAL_TZ).strftime("%H:%M")
     today = datetime.now(LOCAL_TZ).date().isoformat()
     results = []
     for user in db.list_users():
+        if not _due_for_run(user, run_time):
+            results.append({"user": user["email"], "status": "not-yet",
+                            "briefing_time": user["briefing_time"]})
+            continue
         if db.get_briefing(user["id"], today):
             results.append({"user": user["email"], "status": "already-built"})
             continue
@@ -1219,4 +1324,4 @@ def run_daily(request: Request):
         except Exception as exc:  # noqa: BLE001 — per-user failure must not
             results.append({"user": user["email"], "status": "failed",
                             "error": str(exc)})
-    return JSONResponse({"date": today, "results": results})
+    return JSONResponse({"date": today, "at": run_time, "results": results})

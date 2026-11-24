@@ -107,14 +107,16 @@ def test_run_daily_requires_the_cron_secret(client):
 
 def test_run_daily_builds_then_reports_already_built(
         authed_client, user, stubbed_engine):
-    r = authed_client.post("/run-daily",
+    # ?at=08:30 matches the fixture user's briefing time (v12: the
+    # runner only builds users whose time has arrived).
+    r = authed_client.post("/run-daily?at=08:30",
                            headers={"X-Cron-Secret": "test-secret-v11"})
     assert r.status_code == 200
     result = r.json()["results"][0]
     assert result["status"] == "built"
     assert result["push"] == {"sent": 0, "failed": 0, "pruned": 0}
     assert db.get_briefing(user, r.json()["date"]) is not None
-    r2 = authed_client.post("/run-daily",
+    r2 = authed_client.post("/run-daily?at=08:30",
                             headers={"X-Cron-Secret": "test-secret-v11"})
     assert r2.json()["results"][0]["status"] == "already-built"
 

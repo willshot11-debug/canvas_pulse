@@ -103,6 +103,9 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 |---|---|---|
 | `CANVAS_PULSE_KEY` | the Fernet key from above | **Yes** — encrypts every Canvas token. Lose it and every user must re-sign-in. |
 | `CRON_SECRET` | the random string from above | **Yes before sharing the link** — locks POST /run-daily. |
+| `VAPID_PRIVATE_KEY` | from `.venv/bin/python -m push` | No — turns on morning push notifications. Without it push stays off and nothing breaks. |
+| `VAPID_PUBLIC_KEY` | from `.venv/bin/python -m push` | No — the browser needs this to subscribe. Set with the private key. |
+| `VAPID_SUBJECT` | your contact email, `mailto:you@example.com` | No — identifies the push sender. Set with the keypair. |
 | `SESSION_COOKIE_SECURE` | `1` | Yes — the site is HTTPS, so cookies must be Secure. |
 | `CANVAS_HOST` | `https://sdsu.instructure.com` | No (this is the default). |
 | `SCHOOL_NAME` | `San Diego State University` | No (this is the default). |
@@ -123,10 +126,16 @@ Fix it with a volume:
 ## 4. Morning reports without the cron (optional)
 
 The app builds a briefing the first time a user opens it each day,
-so it works with no cron at all. To pre-build everyone's report
-before 8:30 AM, use [cron-job.org](https://cron-job.org) (free):
-create a job that POSTs to `https://<your-domain>/run-daily` every
-day at 8:00 AM PT, with header `X-Cron-Secret: <your CRON_SECRET>`.
+so it works with no cron at all. To pre-build reports and send the
+morning push at each student's chosen briefing time (v12), use
+[cron-job.org](https://cron-job.org) (free): create a job that POSTs
+to `https://<your-domain>/run-daily` **every hour from 7:00 to
+9:30 AM PT**, with header `X-Cron-Secret: <your CRON_SECRET>`.
+Each run builds + pushes only for users whose briefing time has
+arrived; a user whose time hasn't come yet is skipped, and a missed
+hourly tick is caught up on the next run — so a single 8:00 AM job
+would build the 7:00/8:00 users but leave the 8:30/9:00 users for
+their next open of the app. One daily job is not enough anymore.
 
 ## 5. Your own domain (after the Student Pack is approved)
 

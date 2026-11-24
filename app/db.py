@@ -185,6 +185,18 @@ def set_plan(user_id, plan):
     conn.close()
 
 
+def set_briefing_time(user_id, briefing_time):
+    """Change a user's morning briefing time (v12). Caller validates
+    the value against security.BRIEFING_TIMES first; this just stores
+    it. The daily runner reads it to decide when to build + push."""
+    conn = connect()
+    conn.execute(
+        "UPDATE users SET briefing_time=? WHERE id=?",
+        (briefing_time, user_id))
+    conn.commit()
+    conn.close()
+
+
 def add_waitlist(email, source="upgrade-page"):
     """Join the paid-tier waitlist. INSERT OR IGNORE: one row per
     email, no error on a repeat join."""

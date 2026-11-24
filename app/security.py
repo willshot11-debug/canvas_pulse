@@ -72,6 +72,8 @@ LIMITS = {
     "login": (20, 3600),    # 20 logins / hour per IP
     "ask": (20, 3600),      # 20 AI questions / hour per IP (cost)
     "upgrade": (10, 3600),  # 10 waitlist joins / hour per IP
+    "push": (20, 3600),     # 20 subscribe/unsubscribe / hour per IP
+    "settings": (20, 3600),  # 20 briefing-time changes / hour per IP
 }
 
 

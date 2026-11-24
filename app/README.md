@@ -185,14 +185,33 @@ cd ~/workspace/founder/canvas-pulse/app
 .venv/bin/python -m pytest tests/ -v
 ```
 
-60 tests (v11): the briefing rules from `agent-rules.md` (#1 = earliest
+60 tests (v11) + 9 (v12) + 12 (v13) + 17 (v14) + 17 (v15): the briefing rules from `agent-rules.md` (#1 = earliest
 due / most points, syllabus dates labeled "from your syllabus —
 confirm", exam sitting times never guessed, graded work always
 declined), db round-trips and revoke, push pruning (410) vs keep
 (other errors), and the route gates (sign-in required, cron secret,
 security headers). The suite found and fixed one real bug: briefing
 flags were silently dropped on a clear day (no items due) — they now
-render under "Flags:" even then.
+render under "Flags:" even then. v13 adds coverage for the study-guide
+pipeline (`study.py`): real PDF/PPTX bytes built in-memory, key-point
+heading/signal/length rules, unknown-type and download-failure
+fail-soft, and the guide assembly (skip non-PDF/PPTX, max-files cap,
+no-key-points excluded). v14 adds coverage for the slide-summary
+pipeline (`summarize.py`): config (key, daily cap incl. bad env
+value), the Gemini call (multi-part join, non-200 / empty / timeout
+→ None, no prompt logging), and the cache-first flow (cache hit
+skips the API, no key / cap reached skips the API, success saves to
+the cache, re-upload invalidates by version, 12,000-char truncation).
+   v15 adds coverage for the morning-plan curation (`curate.py`): the
+   facts block (order/crunch/events/syllabus-labels/flags/extras cap/
+   guide summaries truncated to 400 chars), and the cache-first flow
+   (cache hit / no key / cap reached skip the API, success saves the
+   stripped plan, API failure saves nothing, one Gemini call per
+   user per day, and the prompt carries the facts + agent rules with
+   no name, email, or token). The suite also caught and fixed a real
+   bug: `CURATE_PROMPT` had `{ facts }` (with spaces), so
+   `.format()` raised `KeyError` and curation crashed on every
+   cache-miss call with a key set — now `{facts}`.
 
 ## Run it locally
 
@@ -208,7 +227,11 @@ cd ~/workspace/founder/canvas-pulse/app
 - `/briefing` — your morning report for today (signed-in only)
 - `/ask` — ask about your week, from your own Canvas data (sample data
   when signed out)
-- `POST /run-daily` — builds + stores every user's report (cron hits this)
+- `POST /run-daily` — builds + stores every user's report whose
+  briefing time has arrived (cron hits this hourly through the
+  morning; `?at=HH:MM` overrides the run time). A user whose time
+  hasn't come yet is reported "not-yet" — no early build, no early
+  push — and a missed slot is caught up on the next run.
 
 Verified Nov 11: signup page 200, demo renders all five sections (Today,
 Your Plan, Looking Ahead, Study Guides, Flags), bad token rejected (400),
@@ -221,8 +244,9 @@ today", Nov 23 nudges the 100-pt ECON330 project 12 days early.
 
 Railway or Fly.io. Set `CANVAS_PULSE_KEY` to a Fernet key:
 `.venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
-Add a daily cron hitting `POST /run-daily` at each user's briefing time
-(start with one run at 8:30 AM PT; per-user times come after Gate 1).
+Add an hourly cron hitting `POST /run-daily` through the morning
+(7:00–9:30 AM PT) so each user's report is built at their chosen
+briefing time (v12); a missed tick is caught up on the next run.
 **Before deploying, put a shared secret on /run-daily** (see the note in
 main.py) — right now it runs open on localhost only.
 SQLite is fine for the beta; move to Postgres at Gate 2.
@@ -249,7 +273,29 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
    set `VAPID_PRIVATE_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` (your
    contact email) as environment variables. Without them push stays
    off; the button stays hidden and nothing breaks.
-3. Per-user briefing times in the runner (currently one daily run).
+3. Per-user briefing times in the runner — DONE in v12. The runner
+   honors each user's chosen time (07:00 / 08:00 / 08:30 / 09:00):
+   `POST /run-daily` builds + pushes only for users whose time has
+   arrived, skips the rest as "not-yet", and catches up a missed
+   slot on the next run. Users can change their time on `/settings`
+   (linked from the briefing page footer). Deploy-time: hit the
+   endpoint hourly 7:00–9:30 AM PT so every slot gets its pre-build
+   and push on time (see DEPLOY.md §4); opening the app still builds
+   on demand, so a missed cron never loses a briefing.
+3b. Test coverage for the study-guide pipeline (`study.py`) — DONE in v13
+   (12 tests, suite now 81). The Study Guides section had zero coverage
+   and fails soft, so a regression would have gone unnoticed.
+3c. Test coverage for the slide-summary pipeline (`summarize.py`) — DONE
+   in v14 (17 tests, suite now 98). The Gemini path had zero coverage:
+   cache key, daily cap, and fail-soft fallback are the $0 guardrails,
+   so a regression there would have silently cost LLM calls or dropped
+   the section.
+3d. Test coverage for the morning-plan curation (`curate.py`) — DONE in
+   v15 (17 tests, suite now 115). The words-only layer had zero
+   coverage: the facts block, the per-(user, day) cache, and the
+   prompt's no-identity rule. The suite caught a real bug on the
+   first run: `{ facts }` in the prompt template crashed every
+   cache-miss curation call (fixed to `{facts}`).
 4. v2 slide summaries with a real LLM + shared course cache (only if Gate 1
    retention passes).
 5. PWA / native app only after retention proves out — the web app IS the
