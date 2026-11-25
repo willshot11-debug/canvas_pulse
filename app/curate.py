@@ -34,7 +34,7 @@ the student's own Canvas and syllabus. Write the "Your plan" section.
 
 VERIFIED FACTS (use only these — do not add dates, assignments, rooms,
 or point values):
-{ facts }
+{facts}
 
 Write 3-6 short sentences, plain English:
 - Start with the #1 task and say WHY it is #1 — only because of its due

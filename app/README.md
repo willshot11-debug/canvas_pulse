@@ -185,7 +185,7 @@ cd ~/workspace/founder/canvas-pulse/app
 .venv/bin/python -m pytest tests/ -v
 ```
 
-60 tests (v11) + 9 (v12) + 12 (v13) + 17 (v14) + 17 (v15): the briefing rules from `agent-rules.md` (#1 = earliest
+60 tests (v11) + 9 (v12) + 12 (v13) + 17 (v14) + 17 (v15) + 11 (v16) + 14 (v17 sessions) + 18 (v17 auth): the briefing rules from `agent-rules.md` (#1 = earliest
 due / most points, syllabus dates labeled "from your syllabus —
 confirm", exam sitting times never guessed, graded work always
 declined), db round-trips and revoke, push pruning (410) vs keep
@@ -212,6 +212,30 @@ the cache, re-upload invalidates by version, 12,000-char truncation).
    bug: `CURATE_PROMPT` had `{ facts }` (with spaces), so
    `.format()` raised `KeyError` and curation crashed on every
    cache-miss call with a key set — now `{facts}`.
+   v16 adds coverage for appearance preferences (`test_preferences.py`):
+   defaults are futuristic dark + violet; prefs persist per user and
+   merge on partial updates; invalid values raise ValueError and store
+   nothing; the settings page shows the current choices selected; a
+   valid save persists everything; a bad save is 400 with nothing
+   changed; a briefing-time-only POST keeps the appearance choices;
+   the briefing page renders with the user's theme/accent/layout and
+   the sidebar shell; signed-out pages render the dark default.
+   v17 adds coverage for the sign-in layer (`test_sessions.py` +
+   `test_auth.py`): the session round-trip (create → resolve), tampered
+   cookies rejected, a valid signature with no DB row rejected, expired
+   rows rejected and pruned, resolving touches last_seen, logout and
+   log-out-everywhere (per-user only), and the cookie flags (HttpOnly,
+   SameSite=Lax, 30-day Max-Age, Secure only when the env says so);
+   OAuth config (None unless all three vars are set), state consumed
+   exactly once, the authorization URL params, the code exchange and
+   refresh-token grants (payloads + HTTP errors, Canvas call stubbed),
+   and the routes — `/login` without a key says plainly it isn't
+   switched on yet, with a key it 302s to Canvas, `/oauth/callback`
+   with an error or unknown state is 400, a failed exchange is 502,
+   and `/sso/finish` with an unknown key is 400. NOTE: v17's files are
+   staged locally and still awaiting a GitHub push, behind v15 and v16
+   (push order v15 → v16 → v17 — each version's README claims the
+   running test total).
 
 ## Run it locally
 
@@ -295,7 +319,24 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
    coverage: the facts block, the per-(user, day) cache, and the
    prompt's no-identity rule. The suite caught a real bug on the
    first run: `{ facts }` in the prompt template crashed every
-   cache-miss curation call (fixed to `{facts}`).
+   cache-miss curation call (fixed to `{facts}`). NOTE: v15's files
+   (`app/curate.py`, `app/tests/test_curate.py`) are staged locally
+   and still awaiting a GitHub push — the v15 push approval timed out.
+3e. Futuristic redesign + per-user customization — DONE in v16
+   (11 tests, suite now 126). Dark glassy default theme, 5 accents,
+   light + high-contrast themes, density, font size, focused layout —
+   all per-user in `users.preferences`, edited on `/settings`, applied
+   through CSS variables. Sidebar shell on wide screens, bottom nav
+   on phones. `.cursorrules` + `CODEBASE.md` added at the repo root
+   (Cursor-style agent instructions and codebase index).
+3f. Test coverage for the sign-in layer (`sessions.py` + `auth.py` +
+   the SSO routes) — DONE in v17 (32 tests, suite now 158). The
+   session cookie and the OAuth exchange were the last untested paths
+   a beta user actually touches; both now have coverage without any
+   app-code change. NOTE: v15, v16, and v17 are all staged locally and
+   still awaiting GitHub pushes (push order v15 → v16 → v17) — the
+   v15 push approval timed out Nov 24 and must not be retried unless
+   Will asks.
 4. v2 slide summaries with a real LLM + shared course cache (only if Gate 1
    retention passes).
 5. PWA / native app only after retention proves out — the web app IS the
@@ -358,3 +399,28 @@ unsubscribes in the browser and deletes the server-side row; a
 automatically. Revoking Canvas access deletes push subscriptions
 too. Nothing about the engine, token vault, security, or freemium
 gates changed in v10.
+
+## The look (v16 — futuristic redesign + per-user customization)
+
+The v8 light-academic look is replaced by a futuristic, modern
+system (Linear / Raycast style): futuristic dark by default — deep
+navy glassy cards, ambient accent glow, gradient accents, crisp
+typography — with a left sidebar shell on wide screens (Today / Ask
+/ Sample / Settings) and the bottom tab bar kept for phones. The
+whole app re-themes from one per-user preference set, stored in
+`users.preferences` (JSON, added by migration) and edited on
+`/settings`: theme (futuristic dark / light / high-contrast),
+accent (violet / cyan / emerald / amber / rose), density
+(comfortable / compact), font size (standard / large), and dashboard
+layout (standard / focused — focused hides the stat chips and week
+strip so the plan and the #1 task lead). Theming is pure CSS
+variables: `main.py`'s `page()` emits `data-theme`, `data-accent`,
+`data-density`, `data-font-size`, `data-layout` on `<html>`, and
+`app/static/app.css` switches on them — no theme color is hard-coded
+in a template. Signed-out pages render the dark default. Every
+pre-v16 class name is kept, so no route, copy, or behavior changed;
+only the shell, the settings form, and the stylesheet did. Agent
+workflow files live at the repo root: `.cursorrules` (project
+instructions — stack, commands, never-touch list, $0/no-deploy
+rules) and `CODEBASE.md` (living map of modules, routes, and data
+flow).
