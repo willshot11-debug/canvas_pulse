@@ -20,6 +20,8 @@ Routes:
                           caught up on the next run)
   GET  /settings  POST /settings
                           signed-in user changes their briefing time
+                          and appearance (theme, accent, density,
+                          font size, layout — v16, per-user)
   GET  /vapid-public-key  the VAPID public key (503 when push is off)
   POST /push/subscribe    store this browser's push subscription
   POST /push/unsubscribe  forget this browser's push subscription
@@ -106,7 +108,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 # or the install prompt are unavailable, the page just works without them.
 PWA_HEAD = """
 <link rel="manifest" href="/static/manifest.webmanifest">
-<meta name="theme-color" content="#f8f9fa">
+<meta name="theme-color" content="#0b0f1a">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Canvas Pulse">
@@ -248,9 +250,10 @@ def _greeting_html(first_name, now):
     return (f"<div class='greeting'><h1>{head}</h1>"
             f"<p class='greeting-sub'>{sub}</p></div>")
 
-SIGNUP_HTML = f"""<!doctype html><html><head><meta name="viewport"
+SIGNUP_HTML = f"""<!doctype html><html data-theme="dark" data-accent="violet" data-density="comfortable" data-font-size="standard" data-layout="standard"><head><meta name="viewport"
 content="width=device-width,initial-scale=1"><title>Canvas Pulse</title>
 {PWA_HEAD}{APP_CSS_LINK}</head><body>
+<div class="app-main">
 {APP_BAR}
 <div class="hero">
 <div id="hero-anim" class="hero-anim" aria-label="Sunrise animation"></div>
@@ -298,15 +301,58 @@ it anytime.</p>
 <div id="loading-overlay" hidden><div id="loading-anim"></div><p>Building your morning report…</p></div>
 <script src="/static/lottie.min.js"></script>
 <script src="/static/animations.js"></script>
+</div>
 {_bottom_nav()}
 </body></html>"""
 
 
-def page(title, body, active=None):
-    return (f"<!doctype html><html><head><meta name='viewport' "
+# ---- appearance preferences (v16) ---------------------------------------
+# The whole app re-themes from one per-user preference set, applied as
+# data-* attributes on <html> (see static/app.css). Signed-out pages
+# render the defaults (futuristic dark). Preferences live in the DB
+# (db.get_preferences / db.set_preferences) and are edited only on
+# /settings — never in a cookie or localStorage.
+_SIDEBAR_TABS = [("today", "Today", "/briefing"),
+                 ("ask", "Ask", "/ask"),
+                 ("sample", "Sample", "/demo"),
+                 ("settings", "Settings", "/settings")]
+
+
+def _sidebar(active=None):
+    """Left sidebar navigation on wide screens (Linear-style shell).
+    The same links as the mobile bottom nav, plus Settings. Hidden
+    below 960px by CSS — phones keep the bottom nav."""
+    links = []
+    for key, label, href in _SIDEBAR_TABS:
+        cls = "side-link active" if key == active else "side-link"
+        links.append(f"<a class='{cls}' href='{href}'>{label}</a>")
+    return ("<aside class='sidebar' aria-label='Main'>"
+            "<div class='side-logo'><span class='sparkle'>✦</span> "
+            "Canvas Pulse</div>"
+            "<nav class='side-nav'>" + "".join(links) + "</nav>"
+            "<div class='side-foot'>Your Canvas, translated.</div>"
+            "</aside>")
+
+
+def _page_prefs(request):
+    """The signed-in user's appearance prefs, else the defaults."""
+    user_id = sessions.get_user_id(request)
+    if not user_id:
+        return dict(db.PREFERENCE_DEFAULTS)
+    return db.get_preferences(user_id)
+
+
+def page(title, body, active=None, prefs=None):
+    prefs = db.normalize_preferences(prefs)
+    attrs = ("data-theme='{theme}' data-accent='{accent}' "
+             "data-density='{density}' data-font-size='{font_size}' "
+             "data-layout='{layout}'").format(**prefs)
+    return (f"<!doctype html><html {attrs}><head><meta name='viewport' "
             f"content='width=device-width,initial-scale=1'><title>{title}"
-            f"</title>{PWA_HEAD}{APP_CSS_LINK}</head><body>{APP_BAR}"
-            f"{body}{_bottom_nav(active)}</body></html>")
+            f"</title>{PWA_HEAD}{APP_CSS_LINK}</head><body>"
+            f"<div class='app-shell'>{_sidebar(active)}"
+            f"<div class='app-main'>{APP_BAR}{body}</div></div>"
+            f"{_bottom_nav(active)}</body></html>")
 
 
 @app.get("/")
@@ -861,7 +907,8 @@ def briefing(request: Request):
                  "document.body.appendChild(p);"
                  "(function(el){setTimeout(function(){el.remove();},4200);})(p);"
                  "}})();</script>")
-    return page("Canvas Pulse — your morning report", body, active="today")
+    return page("Canvas Pulse — your morning report", body, active="today",
+                prefs=db.get_preferences(user_id))
 
 
 @app.get("/briefing/{user_id}")
@@ -1003,10 +1050,33 @@ def _briefing_time_options(current):
     return "".join(options)
 
 
+_PREF_LABELS = {
+    "theme": {"dark": "Futuristic dark", "light": "Light",
+              "high-contrast": "High contrast"},
+    "accent": {"violet": "Violet", "cyan": "Cyan", "emerald": "Emerald",
+               "amber": "Amber", "rose": "Rose"},
+    "density": {"comfortable": "Comfortable", "compact": "Compact"},
+    "font_size": {"standard": "Standard", "large": "Large"},
+    "layout": {"standard": "Standard",
+               "focused": "Focused — briefing first"},
+}
+
+
+def _pref_options(field, current):
+    """<option> tags for one appearance field, current value selected."""
+    options = []
+    for value in db.PREFERENCE_CHOICES[field]:
+        sel = " selected" if value == current else ""
+        label = _PREF_LABELS[field][value]
+        options.append(f"<option value='{value}'{sel}>{label}</option>")
+    return "".join(options)
+
+
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request):
-    """Change your morning briefing time (v12). Signed-in only; the
-    runner builds + pushes at the time shown here."""
+    """Change your morning briefing time (v12) and appearance (v16).
+    Signed-in only; the runner builds + pushes at the time shown here,
+    and every page re-themes from the appearance choices immediately."""
     user_id = sessions.get_user_id(request)
     if not user_id:
         return RedirectResponse("/", status_code=303)
@@ -1015,6 +1085,7 @@ def settings_page(request: Request):
         resp = RedirectResponse("/", status_code=303)
         sessions.clear_session_cookie(resp)
         return resp
+    prefs = db.get_preferences(user_id)
     body = ("<h1>Settings</h1>"
             "<p>Your morning report is built and sent at your briefing "
             "time. Change it here — tomorrow's report uses the new time."
@@ -1024,14 +1095,42 @@ def settings_page(request: Request):
             "<select name='briefing_time'>"
             f"{_briefing_time_options(user['briefing_time'])}"
             "</select>"
-            "<button type='submit'>Save briefing time</button>"
+            "<h2>Appearance</h2>"
+            "<p class='note'>Your look, saved to your account — every "
+            "page re-themes the moment you save.</p>"
+            "<label>Theme</label>"
+            "<select name='theme'>"
+            f"{_pref_options('theme', prefs['theme'])}"
+            "</select>"
+            "<label>Accent color</label>"
+            "<select name='accent'>"
+            f"{_pref_options('accent', prefs['accent'])}"
+            "</select>"
+            "<label>Density</label>"
+            "<select name='density'>"
+            f"{_pref_options('density', prefs['density'])}"
+            "</select>"
+            "<label>Font size</label>"
+            "<select name='font_size'>"
+            f"{_pref_options('font_size', prefs['font_size'])}"
+            "</select>"
+            "<label>Dashboard layout</label>"
+            "<select name='layout'>"
+            f"{_pref_options('layout', prefs['layout'])}"
+            "</select>"
+            "<button type='submit'>Save settings</button>"
             "</form>"
             "<p><a href='/briefing'>← Back to your report</a></p>")
-    return page("Canvas Pulse — settings", body)
+    return page("Canvas Pulse — settings", body, active="settings",
+                prefs=prefs)
 
 
 @app.post("/settings")
-def settings_save(request: Request, briefing_time: str = Form("08:30")):
+async def settings_save(request: Request):
+    """Save briefing time + appearance. Reads the raw form so a POST
+    that only carries briefing_time (older clients, tests) leaves the
+    appearance choices untouched. Any invalid value -> 400, nothing
+    saved."""
     user_id = sessions.get_user_id(request)
     if not user_id:
         return RedirectResponse("/", status_code=303)
@@ -1039,10 +1138,28 @@ def settings_save(request: Request, briefing_time: str = Form("08:30")):
         return HTMLResponse(page("Slow down",
             "<h1>Too many changes from this connection</h1>"
             "<p>Try again in a bit.</p>"), status_code=429)
+    user = db.get_user(user_id)
+    if not user:
+        resp = RedirectResponse("/", status_code=303)
+        sessions.clear_session_cookie(resp)
+        return resp
+    form = await request.form()
+    briefing_time = form.get("briefing_time") or user["briefing_time"]
     if not security.valid_briefing_time(briefing_time):
         return HTMLResponse(
             page("Canvas Pulse — check your briefing time",
                  "<h1>That briefing time isn't one of the options</h1>"
+                 "<p><a href='/settings'>← Back to settings</a></p>"),
+            status_code=400)
+    prefs = {field: form.get(field) for field in db.PREFERENCE_CHOICES
+             if form.get(field)}
+    try:
+        if prefs:
+            db.set_preferences(user_id, prefs)
+    except ValueError:
+        return HTMLResponse(
+            page("Canvas Pulse — check your appearance choices",
+                 "<h1>One of those appearance choices isn't an option</h1>"
                  "<p><a href='/settings'>← Back to settings</a></p>"),
             status_code=400)
     db.set_briefing_time(user_id, briefing_time)
@@ -1147,7 +1264,8 @@ def ask_page(request: Request):
             "placeholder='e.g. What should I do first today?'>"
             "<button type='submit'>Ask</button></form>"
             "<p><a href='/briefing'>← Back to your morning report</a></p>")
-    return page("Canvas Pulse — ask", body, active="ask")
+    return page("Canvas Pulse — ask", body, active="ask",
+                prefs=_page_prefs(request))
 
 
 @app.post("/ask", response_class=HTMLResponse)
@@ -1192,7 +1310,8 @@ def ask_post(request: Request, question: str = Form(...)):
             "placeholder='Ask another…'>"
             "<button type='submit'>Ask</button></form>"
             "<p><a href='/briefing'>← Back to your morning report</a></p>")
-    return page("Canvas Pulse — ask", body, active="ask")
+    return page("Canvas Pulse — ask", body, active="ask",
+                prefs=_page_prefs(request))
 
 
 @app.get("/vapid-public-key")

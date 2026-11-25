@@ -108,7 +108,84 @@ _MIGRATIONS = [
     "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'",
     "ALTER TABLE users ADD COLUMN plan_started_at TEXT",
     "ALTER TABLE users ADD COLUMN name TEXT",
+    "ALTER TABLE users ADD COLUMN preferences TEXT NOT NULL DEFAULT '{}'",
 ]
+
+
+# --- appearance preferences (v16: futuristic redesign) ------------------
+# Per-user, persisted in users.preferences (JSON), edited only on
+# /settings. The whole app re-themes from one preference set via
+# data-* attributes on <html> (see main.py page() + static/app.css).
+PREFERENCE_DEFAULTS = {
+    "theme": "dark",          # futuristic dark is the default look
+    "accent": "violet",
+    "density": "comfortable",
+    "font_size": "standard",
+    "layout": "standard",
+}
+
+PREFERENCE_CHOICES = {
+    "theme": ("dark", "light", "high-contrast"),
+    "accent": ("violet", "cyan", "emerald", "amber", "rose"),
+    "density": ("comfortable", "compact"),
+    "font_size": ("standard", "large"),
+    "layout": ("standard", "focused"),
+}
+
+
+def normalize_preferences(raw):
+    """Merge a stored/partial preference dict onto the defaults.
+
+    Unknown keys are dropped; a value outside its allowlist falls
+    back to the default for that key (never raises — a bad stored
+    value must not break rendering). Non-dict input -> defaults."""
+    prefs = dict(PREFERENCE_DEFAULTS)
+    if isinstance(raw, dict):
+        for key, choices in PREFERENCE_CHOICES.items():
+            value = raw.get(key)
+            if value in choices:
+                prefs[key] = value
+    return prefs
+
+
+def get_preferences(user_id):
+    """One user's appearance preferences, defaults merged in. A user
+    with no stored preferences (or a corrupt row) gets the defaults."""
+    conn = connect()
+    row = conn.execute(
+        "SELECT preferences FROM users WHERE id=?",
+        (user_id,)).fetchone()
+    conn.close()
+    if not row:
+        return dict(PREFERENCE_DEFAULTS)
+    try:
+        stored = json.loads(row["preferences"] or "{}")
+    except (ValueError, TypeError):
+        stored = {}
+    return normalize_preferences(stored)
+
+
+def set_preferences(user_id, prefs):
+    """Store appearance preferences for one user. Only known keys
+    with allowlisted values are kept; anything else raises ValueError
+    and nothing is stored. Partial updates merge onto the user's
+    current preferences, so a caller may pass just the changed keys.
+    Callers validate first and return 400 on ValueError."""
+    if not isinstance(prefs, dict):
+        raise ValueError("preferences must be a dict")
+    bad = [k for k in prefs
+           if k not in PREFERENCE_CHOICES
+           or prefs[k] not in PREFERENCE_CHOICES[k]]
+    if bad:
+        raise ValueError(f"invalid preferences: {', '.join(sorted(bad))}")
+    merged = get_preferences(user_id)
+    merged.update({k: prefs[k] for k in PREFERENCE_CHOICES if k in prefs})
+    conn = connect()
+    conn.execute(
+        "UPDATE users SET preferences=? WHERE id=?",
+        (json.dumps(merged), user_id))
+    conn.commit()
+    conn.close()
 
 
 def connect():

@@ -1,48 +1,159 @@
-/* Canvas Pulse — design system (v9: v8's Gemini-style light academic
- * look + personalization and complete-app polish).
+/* Canvas Pulse — design system (v16: futuristic / modern redesign).
  *
- * Gemini-style, academic, phone-first. Light, airy background;
- * Google's Gemini gradient (blue -> violet -> pink) used sparingly
- * as accents — the sparkle mark, the #1-task highlight, the ask
- * button, the student's name in the greeting. Course cards,
- * deadlines, points and the week strip stay front and center: this
- * is classes, not a chat app. Every page shares the slim app bar and
- * the fixed bottom nav (Today / Ask / Sample).
- * All pages share this file via <link> in main.py's page() helper.
+ * Linear / Raycast / Arc-style professional shell: dark glassy
+ * surfaces, gradient accents, crisp typography, sidebar navigation
+ * on wide screens, top bar, card-based dashboard. Every page
+ * re-themes from ONE per-user preference set, applied as data-*
+ * attributes on <html> by main.py's page() — theme, accent, density,
+ * font size, layout. Never hard-code a theme color in a template.
+ *
+ * Defaults (signed-out pages, and the default for every new user):
+ * futuristic dark + violet accent + comfortable + standard + standard.
+ * All pre-v16 class names are kept, so no template or test breaks.
  */
 
+/* ---- theme tokens: dark is the default ---- */
 :root {
-  --bg: #f8f9fa;
-  --card: #ffffff;
-  --card2: #f0f4f9;
-  --line: #e3e6ea;
-  --line-soft: #eef0f3;
-  --text: #1f1f1f;
-  --muted: #5f6368;
-  --faint: #80868b;
-  --link: #1a73e8;
-  --good: #188038;
-  --warn: #b06000;
-  /* Gemini signature gradient: blue -> violet -> pink. */
-  --grad: linear-gradient(135deg, #4796e3 0%, #9177c7 48%, #d96570 100%);
-  --grad-blue: #4796e3;
-  --grad-violet: #9177c7;
-  --grad-pink: #d96570;
-  --radius: 24px;
-  --shadow: 0 1px 3px rgba(60, 64, 67, 0.12), 0 4px 12px rgba(60, 64, 67, 0.08);
-  --shadow-lg: 0 2px 6px rgba(60, 64, 67, 0.14), 0 8px 24px rgba(60, 64, 67, 0.10);
+  --bg: #070b14;
+  --card: rgba(255, 255, 255, 0.045);
+  --card-solid: #0e1526;
+  --card2: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-soft: rgba(255, 255, 255, 0.055);
+  --text: #eef2fa;
+  --muted: #9aa8c0;
+  --faint: #66748e;
+  --link: #a78bfa;
+  --good: #34d399;
+  --warn: #fbbf24;
+  /* Accent (violet default) + the gradient every accent is built from. */
+  --accent: #8b5cf6;
+  --accent-2: #d946ef;
+  --accent-soft: rgba(139, 92, 246, 0.16);
+  --focus-ring: rgba(139, 92, 246, 0.28);
+  --grad: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  --radius: 20px;
+  --radius-sm: 14px;
+  --pad-card: 20px;
+  --gap: 14px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.45);
+  --glow: 0 0 0 1px var(--line), 0 0 24px var(--accent-soft);
 }
+
+/* ---- accents: same hues on every theme ---- */
+[data-accent="cyan"] {
+  --accent: #22d3ee; --accent-2: #3b82f6;
+  --accent-soft: rgba(34, 211, 238, 0.14);
+  --focus-ring: rgba(34, 211, 238, 0.28); --link: #67e8f9;
+}
+[data-accent="emerald"] {
+  --accent: #34d399; --accent-2: #22d3ee;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --focus-ring: rgba(52, 211, 153, 0.28); --link: #6ee7b7;
+}
+[data-accent="amber"] {
+  --accent: #fbbf24; --accent-2: #f97316;
+  --accent-soft: rgba(251, 191, 36, 0.14);
+  --focus-ring: rgba(251, 191, 36, 0.28); --link: #fcd34d;
+}
+[data-accent="rose"] {
+  --accent: #fb7185; --accent-2: #a855f7;
+  --accent-soft: rgba(251, 113, 133, 0.14);
+  --focus-ring: rgba(251, 113, 133, 0.28); --link: #fda4af;
+}
+
+/* ---- light theme: airy glass on white ---- */
+[data-theme="light"] {
+  --bg: #f2f5fa;
+  --card: #ffffff;
+  --card-solid: #ffffff;
+  --card2: #e9eef6;
+  --line: #dfe5ee;
+  --line-soft: #edf1f7;
+  --text: #0f172a;
+  --muted: #5b6b82;
+  --faint: #8a97ab;
+  --link: #6d28d9;
+  --good: #047857;
+  --warn: #b45309;
+  --accent-soft: rgba(139, 92, 246, 0.10);
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 2px 6px rgba(15, 23, 42, 0.10), 0 16px 40px rgba(15, 23, 42, 0.08);
+  --glow: 0 0 0 1px var(--line), 0 0 24px var(--accent-soft);
+}
+[data-theme="light"][data-accent="cyan"] { --link: #0e7490; }
+[data-theme="light"][data-accent="emerald"] { --link: #047857; }
+[data-theme="light"][data-accent="amber"] { --link: #b45309; }
+[data-theme="light"][data-accent="rose"] { --link: #be123c; }
+
+/* ---- high-contrast theme: pure black / white, hard borders ---- */
+[data-theme="high-contrast"] {
+  --bg: #000000;
+  --card: #000000;
+  --card-solid: #000000;
+  --card2: #1a1a1a;
+  --line: #ffffff;
+  --line-soft: #8a8a8a;
+  --text: #ffffff;
+  --muted: #e8e8e8;
+  --faint: #c9c9c9;
+  --link: #ffffff;
+  --good: #00ff88;
+  --warn: #ffd700;
+  --shadow: none;
+  --shadow-lg: none;
+  --glow: 0 0 0 2px var(--accent);
+}
+
+/* ---- density + font size ---- */
+[data-density="compact"] {
+  --radius: 14px;
+  --radius-sm: 10px;
+  --pad-card: 12px;
+  --gap: 8px;
+}
+[data-font-size="large"] { font-size: 18px; }
+[data-font-size="large"] h1 { font-size: 32px; }
+[data-font-size="large"] h2 { font-size: 22px; }
+[data-font-size="large"] .item-name { font-size: 18px; }
+
+/* ---- focused layout: briefing first, stats out of the way ---- */
+[data-layout="focused"] .chips,
+[data-layout="focused"] .week-strip { display: none; }
+[data-layout="focused"] .item-card.top-task {
+  box-shadow: var(--glow);
+}
+[data-layout="focused"] .section-label { margin-top: 16px; }
 
 * { box-sizing: border-box; }
 
+html { font-size: 16px; }
+
 body {
-  font-family: "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-  background: var(--bg);
+  font-family: "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 480px at 85% -5%,
+      color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    radial-gradient(700px 420px at -10% 0%,
+      color-mix(in srgb, var(--accent-2) 12%, transparent), transparent 60%);
+  background-attachment: fixed;
   color: var(--text);
-  max-width: 680px;
+  margin: 0;
+  padding: 0;
+  line-height: 1.55;
+  font-size: 1rem;
+}
+[data-theme="light"] body,
+[data-theme="high-contrast"] body { background-image: none; }
+
+/* The centered column; the sidebar (wide screens) lives outside it. */
+.app-main {
+  max-width: 720px;
   margin: 0 auto;
   padding: 0 16px 112px;  /* room for the fixed bottom nav + safe area */
-  line-height: 1.55;
 }
 
 h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 12px; letter-spacing: -0.02em; font-weight: 700; }
@@ -56,21 +167,21 @@ a:hover { text-decoration: underline; }
 input, select {
   width: 100%; padding: 12px 14px; margin: 6px 0 14px;
   font-size: 16px; color: var(--text);
-  background: var(--card); border: 1px solid var(--line);
-  border-radius: 14px; box-sizing: border-box;
+  background: var(--card-solid); border: 1px solid var(--line);
+  border-radius: var(--radius-sm); box-sizing: border-box;
 }
 input:focus, select:focus {
-  outline: none; border-color: var(--grad-blue);
-  box-shadow: 0 0 0 3px rgba(71, 150, 227, 0.18);
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 button {
   background: var(--grad); color: #fff; border: 0;
   padding: 12px 20px; font-size: 16px; font-weight: 600;
   border-radius: 999px; cursor: pointer;
-  box-shadow: 0 1px 4px rgba(60, 64, 67, 0.20);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
-button:hover { filter: brightness(1.06); }
+button:hover { filter: brightness(1.08); }
 button.ghost {
   background: var(--card); color: var(--text);
   border: 1px solid var(--line); box-shadow: none;
@@ -84,15 +195,16 @@ button.big { display: block; width: 100%; padding: 16px; font-size: 18px; }
 
 pre {
   background: var(--card); color: var(--text);
-  padding: 18px 20px; border-radius: 20px;
+  padding: 18px 20px; border-radius: var(--radius);
   border: 1px solid var(--line); box-shadow: var(--shadow);
   white-space: pre-wrap; font-size: 15px; line-height: 1.6;
   margin: 12px 0; overflow-wrap: break-word;
 }
 .card {
   background: var(--card); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: 20px; margin: 14px 0;
+  border-radius: var(--radius); padding: var(--pad-card); margin: 14px 0;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 .card h2 { margin-top: 0; }
 
@@ -113,6 +225,41 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   background: var(--grad);
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent; color: transparent;
+}
+
+/* ---- sidebar (wide screens only; phones keep the bottom nav) ---- */
+.sidebar { display: none; }
+@media (min-width: 960px) {
+  .app-shell { padding-left: 248px; }
+  .sidebar {
+    display: flex; flex-direction: column; gap: 4px;
+    position: fixed; left: 0; top: 0; bottom: 0; width: 248px; z-index: 100;
+    padding: 22px 16px;
+    background: var(--card-solid);
+    border-right: 1px solid var(--line);
+  }
+  .side-logo {
+    font-size: 18px; font-weight: 700; letter-spacing: -0.01em;
+    padding: 4px 12px 18px; color: var(--text);
+  }
+  .side-nav { display: flex; flex-direction: column; gap: 2px; }
+  .side-link {
+    display: flex; align-items: center;
+    padding: 10px 14px; border-radius: 12px;
+    color: var(--muted); font-size: 15px; font-weight: 600;
+  }
+  .side-link:hover { text-decoration: none; color: var(--text); background: var(--card2); }
+  .side-link.active {
+    background: var(--card2); color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--accent);
+  }
+  .side-foot {
+    margin-top: auto; padding: 12px 14px 0;
+    color: var(--faint); font-size: 12px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .bottom-nav { display: none; }
+  .app-main { padding-bottom: 40px; }
 }
 
 /* ---- landing hero ---- */
@@ -137,14 +284,16 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   border: 1px solid var(--line); border-radius: 999px;
   padding: 6px 14px; font-size: 14px; font-weight: 600;
   margin: 4px 0 14px; box-shadow: var(--shadow);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
-.streak-chip .flame { color: var(--grad-pink); }
+.streak-chip .flame { color: var(--warn); }
 
 .chips { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
 .chip-stat {
   flex: 1; min-width: 100px; background: var(--card);
-  border: 1px solid var(--line); border-radius: 20px; padding: 14px;
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 14px;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 .chip-stat .num { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
 .chip-stat .lbl { color: var(--muted); font-size: 12px; margin-top: 2px; }
@@ -160,12 +309,12 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 }
 .week-day.today {
   border: 2px solid transparent;
-  background: linear-gradient(#e8f0fe, #e8f0fe) padding-box,
+  background: linear-gradient(var(--card2), var(--card2)) padding-box,
               var(--grad) border-box;
 }
 .week-day .dow { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .week-day .date { font-size: 17px; font-weight: 700; margin-top: 2px; }
-.week-day .dot { font-size: 12px; color: var(--grad-violet); line-height: 1; margin-top: 2px; min-height: 12px; }
+.week-day .dot { font-size: 12px; color: var(--accent); line-height: 1; margin-top: 2px; min-height: 12px; }
 .week-day .pts { font-size: 10px; color: var(--muted); margin-top: 1px; min-height: 12px; }
 
 .section-label {
@@ -177,12 +326,13 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   position: relative;
   display: flex; align-items: flex-start; gap: 12px;
   background: var(--card); border: 1px solid var(--line);
-  border-radius: 20px; padding: 14px; margin: 8px 0;
+  border-radius: var(--radius); padding: 14px; margin: 8px 0;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 .item-card.done { opacity: 0.5; }
 .item-card.done .item-name { text-decoration: line-through; }
-.done-check { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--grad-violet); flex-shrink: 0; cursor: pointer; }
+.done-check { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
 .item-main { flex: 1; min-width: 0; }
 .course-chip {
   display: inline-block; font-size: 11px; font-weight: 700;
@@ -201,7 +351,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
  * (::before) so no markup change is needed. */
 .item-card.top-task {
   border: 2px solid transparent;
-  background: linear-gradient(#ffffff, #ffffff) padding-box,
+  background: linear-gradient(var(--card-solid), var(--card-solid)) padding-box,
               var(--grad) border-box;
   margin-top: 18px;
   box-shadow: var(--shadow-lg);
@@ -212,7 +362,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   background: var(--grad); color: #fff;
   font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
   padding: 3px 10px; border-radius: 999px;
-  box-shadow: 0 1px 4px rgba(60, 64, 67, 0.25);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   white-space: nowrap;
 }
 
@@ -221,12 +371,13 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 .greeting h1 { margin: 0; }
 .greeting-sub { color: var(--muted); font-size: 16px; margin: 2px 0 0; }
 
-/* ---- bottom nav (v9: every page feels like one app) ---- */
+/* ---- bottom nav (phones; hidden on wide screens) ---- */
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 9000;
   display: flex; justify-content: center; gap: 4px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: var(--card-solid);
+  background: color-mix(in srgb, var(--card-solid) 88%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--line);
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
 }
@@ -257,7 +408,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   padding: 10px 15px; font-size: 14px; font-weight: 500;
   box-shadow: none; min-height: 44px;
 }
-.suggest-chip:hover { border-color: var(--grad-blue); filter: none; }
+.suggest-chip:hover { border-color: var(--accent); filter: none; }
 
 /* ---- chat (/ask) ---- */
 .chat { display: flex; flex-direction: column; gap: 12px; margin: 18px 0; }
@@ -267,7 +418,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   white-space: pre-wrap;
 }
 .bubble.user {
-  align-self: flex-end; background: #e8f0fe; color: var(--text);
+  align-self: flex-end; background: var(--card2); color: var(--text);
   border-bottom-right-radius: 6px;
 }
 .bubble.ai {
@@ -279,7 +430,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 .composer { display: flex; gap: 10px; margin-top: 16px; align-items: center; }
 .composer input {
   margin: 0; flex: 1; border-radius: 999px; padding: 13px 18px;
-  background: var(--card); box-shadow: var(--shadow);
+  background: var(--card-solid); box-shadow: var(--shadow);
 }
 .composer button { padding: 13px 22px; flex-shrink: 0; }
 .sources { color: var(--muted); font-size: 13px; margin: 4px 0 0 4px; }
@@ -293,11 +444,11 @@ button, .item-card, .chip-stat, .card {
   transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 button:active { transform: scale(0.97); }
-button:hover { filter: brightness(1.06); }
-.item-card:hover, .chip-stat:hover { transform: translateY(-2px); border-color: #d2d5da; box-shadow: var(--shadow-lg); }
-.card:hover { border-color: #d2d5da; }
+button:hover { filter: brightness(1.08); }
+.item-card:hover, .chip-stat:hover { transform: translateY(-2px); border-color: var(--line); box-shadow: var(--shadow-lg); }
+.card:hover { border-color: var(--line); }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--grad-blue); outline-offset: 2px;
+  outline: 2px solid var(--accent); outline-offset: 2px;
 }
 
 /* Animated gradient on the hero headline + sparkle. */
@@ -343,7 +494,8 @@ button.is-loading::after {
 /* Full-screen loading overlay while the briefing builds. */
 #loading-overlay {
   position: fixed; inset: 0; z-index: 9998;
-  background: rgba(248, 249, 250, 0.97);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; color: var(--muted); font-size: 15px;
 }
@@ -352,7 +504,7 @@ button.is-loading::after {
 /* Confetti burst (pure CSS/JS, no dependency) when the last item due
  * today is checked off. Pieces are created by an inline script on
  * the briefing page and remove themselves after falling. Colors are
- * the Gemini gradient palette (set in main.py). */
+ * the accent palette (set in main.py). */
 .confetti-piece {
   position: fixed; top: -16px; width: 10px; height: 14px; z-index: 9999;
   border-radius: 2px; pointer-events: none;

@@ -1,0 +1,72 @@
+# Canvas Pulse — project instructions (Cursor-style rules)
+
+Every agent run on this repo follows these rules. `app/agent-rules.md`
+is the constitution for the briefing product itself (facts only from
+Canvas, never predict exams, never do graded work) — read it first
+whenever the work touches the briefing, curation, or Q&A. These rules
+are about how to work in the codebase.
+
+## Stack
+- Python 3.12, FastAPI (no template engine — pages are HTML strings
+  in `app/main.py`), SQLite (`app/db.py`), vanilla CSS/JS in
+  `app/static/`. PWA: `manifest.webmanifest`, `sw.js`, `push.js`
+  (VAPID web push). Tests: pytest + httpx, offline, throwaway DBs.
+- Entry point: `app/main.py` (`uvicorn main:app`). All routes live
+  there; business logic lives in the small modules listed in
+  CODEBASE.md. Never add a second web framework or a build step.
+
+## Commands
+- Run tests: `cd app && .venv/bin/python -m pytest tests/ -q`
+  (or `python3 -m pytest tests/ -q` if no venv). The suite must be
+  100% passing before any push. Never push with a failing test.
+- Smoke test: `cd app && .venv/bin/uvicorn main:app --port 89xx`
+  with a throwaway `CANVAS_PULSE_DB`, then fetch `/`, `/demo`,
+  `/briefing`, `/ask`, `/settings` — all must return 200 (or the
+  expected signed-out 303/redirect) and render without broken styling.
+- Lint: keep the existing style — short functions, plain comments
+  that say WHY, no cleverness. No linter is configured; do not add one.
+
+## File conventions
+- One backlog item per version (v12, v13, ...). A version is: code +
+  tests + README note + manifest (`vNN-paths.txt`) + run log
+  (`vNN-build-run-YYYY-MM-DD.md`) under
+  `~/workspace/goals/canvas-pulse-daily-background-build/hidden_files/`.
+- `app/README.md` carries the version history and test count — update
+  it in the same version, never later.
+- Design lives in `app/static/app.css` through CSS variables; pages
+  re-theme from one preference set (`data-theme`, `data-accent`,
+  `data-density`, `data-font-size`, `data-layout` on `<html>`).
+  Never hard-code a theme color in a template string.
+- Per-user settings live in `db.py` (`users.preferences`, JSON) and
+  are edited only on `/settings`. Never store a preference anywhere
+  else (no cookies, no localStorage).
+
+## NEVER touch
+- `briefing.py`, `engine.py`, `curate.py`, `ask.py`, `summarize.py`,
+  `study.py` logic — the briefing engine and its rules.
+- `premium.py` gates and `features.py` plan logic — freemium/pricing.
+- `crypto.py`, `auth.py`, `sessions.py`, the token vault — credentials.
+- `security.py` rate limits and headers, except adding a scope when a
+  genuinely new POST endpoint needs one.
+- `app/agent-rules.md` — the constitution. Briefing copy and push
+  copy stay exactly as the rules require.
+- Never invent a deadline, exam, room, or point value. Never predict
+  exams. Never do graded work (see agent-rules.md rules 1–5).
+
+## Money and hosting — $0, always
+- Never sign up for anything paid, never enter a card, never use the
+  founder's card or Venmo. Free tiers only.
+- Never deploy to any host. The Render-vs-laptop decision is the
+  founder's; the app stays local + GitHub only.
+- Never send emails or messages on the founder's behalf. Never
+  contact classmates. Never touch the founder's Canvas token.
+
+## GitHub pushes (snapshot-push.md)
+- Use ONLY `/opt/hatch/bin/github push-files`. NEVER use the `gh` CLI
+  (not logged in). Pushes need the founder's approval on his phone;
+  a timed-out approval card means STOP — do not retry that push
+  unless he asks. Update the sync record
+  (`~/workspace/founder/canvas-pulse.muse-github-snapshot-sync.json`)
+  after every confirmed push, and only with the confirmed SHA.
+- The repo is `willshot11-debug/canvas_pulse`, branch `main`.
+  Snapshot pushes only: no deletions, no binary files, no Git history.
