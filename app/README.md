@@ -185,7 +185,7 @@ cd ~/workspace/founder/canvas-pulse/app
 .venv/bin/python -m pytest tests/ -v
 ```
 
-60 tests (v11) + 9 (v12) + 12 (v13) + 17 (v14) + 17 (v15) + 11 (v16) + 14 (v17 sessions) + 18 (v17 auth): the briefing rules from `agent-rules.md` (#1 = earliest
+60 tests (v11) + 9 (v12) + 12 (v13) + 17 (v14) + 17 (v15) + 11 (v16) + 14 (v17 sessions) + 18 (v17 auth) + 38 (v18 security) + 31 (v19 premium gating) + 16 (v20 eval suite) + 8 (v21 deploy) + 11 (v21 SEC agent) + 15 (v21 RAG) + 13 (v21 sync pipeline) + 4 (v22 run-daily failures) + 9 (v23 db edges) = 303 tests, all passing: the briefing rules from `agent-rules.md` (#1 = earliest
 due / most points, syllabus dates labeled "from your syllabus —
 confirm", exam sitting times never guessed, graded work always
 declined), db round-trips and revoke, push pruning (410) vs keep
@@ -232,10 +232,43 @@ the cache, re-upload invalidates by version, 12,000-char truncation).
    and the routes — `/login` without a key says plainly it isn't
    switched on yet, with a key it 302s to Canvas, `/oauth/callback`
    with an error or unknown state is 400, a failed exchange is 502,
-   and `/sso/finish` with an unknown key is 400. NOTE: v17's files are
-   staged locally and still awaiting a GitHub push, behind v15 and v16
-   (push order v15 → v16 → v17 — each version's README claims the
-   running test total).
+   and `/sso/finish` with an unknown key is 400. NOTE: v15 and v16
+   have since landed on GitHub (Nov 25); v17's push was attempted
+   Nov 25 evening and its approval card TIMED OUT Nov 26, 06:40 UTC
+   (never approved) — nothing landed, and the push must not be
+   re-fired without Will's word. Push order is now
+   v17 → v18 → v19 → v20 → v21 → v22.
+   v18 adds coverage for the security layer (`test_security.py`):
+   the email and briefing-time validators, the sliding-window rate
+   limiter (budget, per-key independence, window expiry, pruning),
+   per-IP scoping of `rate_limited`, the cron-secret gate (secret
+   set vs. unset, localhost-only fallback), and the headers
+   middleware through the real app — the full header set on GET and
+   POST responses, HSTS on HTTPS only, and the Origin check
+   (cross-site POST refused with 403, same-origin and no-Origin
+   POSTs pass). No app code changed. NOTE: v18 is staged locally
+   behind v17 (push order v17 → v18 → v19).
+   v22 adds coverage for the daily runner's failure paths
+   (`test_run_daily_failures.py`): a Canvas outage is reported
+   "failed" with the reason and stores nothing, a non-HTTP engine
+   error is "failed" the same way, one failing user never blocks
+   the others in the same run (built / failed / not-yet side by
+   side), and a transient failure is rebuilt on the next tick the
+   same day. No app code changed. Staged locally behind v17–v21
+   (push order v17 → v18 → v19 → v20 → v21 → v22).
+   v23 adds coverage for the db-layer edges (`test_db_edges.py`):
+   a pre-migration database migrates on first connect (plan
+   'free', default preferences, old row intact, idempotent),
+   re-signup with a rotated token keeps the paid plan and the
+   theme, waitlist joins dedupe on normalized (lowercase,
+   stripped) email, revoke deletes the briefing, curated plan,
+   check-offs, sessions, and push subscriptions — not just the
+   user row — placeholder/blank display names are dropped and
+   real ones trimmed, the summary cache round-trips a NULL file
+   version, unknown-user reads return safe defaults, and
+   check-offs are per-user. No app code changed. Staged locally
+   behind v17–v22 (push order v17 → v18 → v19 → v20 → v21 → v22
+   → v23).
 
 ## Run it locally
 
@@ -319,9 +352,8 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
    coverage: the facts block, the per-(user, day) cache, and the
    prompt's no-identity rule. The suite caught a real bug on the
    first run: `{ facts }` in the prompt template crashed every
-   cache-miss curation call (fixed to `{facts}`). NOTE: v15's files
-   (`app/curate.py`, `app/tests/test_curate.py`) are staged locally
-   and still awaiting a GitHub push — the v15 push approval timed out.
+   cache-miss curation call (fixed to `{facts}`). v15 landed on
+   GitHub Nov 25 (commit `1c775689`).
 3e. Futuristic redesign + per-user customization — DONE in v16
    (11 tests, suite now 126). Dark glassy default theme, 5 accents,
    light + high-contrast themes, density, font size, focused layout —
@@ -333,10 +365,57 @@ SQLite is fine for the beta; move to Postgres at Gate 2.
    the SSO routes) — DONE in v17 (32 tests, suite now 158). The
    session cookie and the OAuth exchange were the last untested paths
    a beta user actually touches; both now have coverage without any
-   app-code change. NOTE: v15, v16, and v17 are all staged locally and
-   still awaiting GitHub pushes (push order v15 → v16 → v17) — the
-   v15 push approval timed out Nov 24 and must not be retried unless
-   Will asks.
+   app-code change. NOTE: v15 and v16 landed on GitHub Nov 25; v17's
+   push was attempted Nov 25 evening and its approval card TIMED OUT
+   Nov 26, 06:40 UTC (never approved) — nothing landed, do not
+   re-fire without Will's word.
+3g. Test coverage for the security layer (`security.py` + the
+   headers middleware) — DONE in v18 (38 tests, suite now 196).
+   Validators, rate limiter, per-IP scoping, cron-secret gate,
+   full header set, HSTS on HTTPS only, Origin check — all covered
+   without any app-code change. Staged locally behind v17
+   (push order v17 → v18).
+3h. Test coverage for the premium gating layer (`features.py` +
+   `premium.py` + the `/upgrade` waitlist and the locked card on
+   `/briefing`) — DONE in v19 (31 tests, suite now 227). Kill-switch
+   truth table (switch × plan × feature name), dormant pipelines
+   refuse to run, waitlist join + dedupe, paid-user confirmation
+   page, locked card shown/hidden exactly when the gate says so —
+   all without any app-code change. Staged locally behind v17/v18
+   (push order v17 → v18 → v19).
+3i. FDE dial-in (v21, Nov 27 — 47 tests, suite now 290): four
+   production projects, all offline-tested, none deployed. (1)
+   Deployment: Dockerfile + docker-compose + GitHub Actions CI +
+   `/health` + JSON logging + `render.yaml` healthcheck on
+   `/health` (docker build itself unverified — no docker binary in
+   the build environment). (2) SEC one-pager as an agent API
+   (`sec_agent.py` + `GET /research/{ticker}`): golden tickers LMT /
+   PLTR / RTX with verified filed numbers; the port caught a 0.1pp
+   rounding error in the MVP's PLTR one-pager (56.2% printed, 56.1%
+   correct). (3) Slide-grounded Q&A (`rag.py` + `POST /ask-slides`):
+   keyword retrieval over the student's own decks with citations,
+   graded work declined; still gated behind the paid tier, unchanged.
+   (4) Data-integration pipeline (`sync.py`): Canvas + EDGAR →
+   SQLite with retries, Retry-After, schema validation, idempotent
+   upserts, run log. Staged locally behind v17–v20 (push order
+   v17 → v18 → v19 → v20 → v21).
+3j. Test coverage for the daily runner's failure paths
+   (`/run-daily`) — DONE in v22 (4 tests, suite now 294). Canvas
+   down → "failed" with the reason, nothing stored; one user's
+   failure never blocks the others; a transient failure rebuilds
+   on the next tick the same day — all without any app-code change.
+   Staged locally behind v17–v21
+   (push order v17 → v18 → v19 → v20 → v21 → v22).
+3k. Test coverage for the db-layer edges (`db.py`) — DONE in v23
+   (9 tests, suite now 303). Legacy-database migration (columns
+   added, defaults applied, old row intact, idempotent), re-signup
+   keeps plan + preferences, waitlist dedupe on normalized email,
+   revoke deletes everything (briefing, curated, check-offs,
+   sessions, subscriptions), display-name placeholder guard,
+   summary cache with a NULL file version, safe defaults for
+   unknown users, per-user check-offs — all without any app-code
+   change. Staged locally behind v17–v22
+   (push order v17 → v18 → v19 → v20 → v21 → v22 → v23).
 4. v2 slide summaries with a real LLM + shared course cache (only if Gate 1
    retention passes).
 5. PWA / native app only after retention proves out — the web app IS the
